@@ -1,0 +1,22 @@
+# rs-connect-four record v1
+cols  = 7
+rows  = 6
+first = human
+human = Alice
+cpu   = Bob
+
+d
+b
+c
+e
+d
+c
+e
+b
+c
+f
+e
+f
+d
+d
+b

@@ -1,0 +1,12 @@
+[package]
+name = "rs-connect-four"
+version = "0.1.0"
+edition = "2024"
+description = "Connect Four in your terminal: play, analyse, and replay on variable boards"
+license = "MIT"
+repository = "https://github.com/akitenkrad/rs-connect-four"
+readme = "README.md"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+ratatui = "0.30"

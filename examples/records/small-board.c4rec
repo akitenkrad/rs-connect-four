@@ -1,0 +1,12 @@
+# rs-connect-four record v1
+cols  = 5
+rows  = 4
+first = cpu
+human = Alice
+cpu   = Bob
+
+c
+b
+c
+d
+a

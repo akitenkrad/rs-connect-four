@@ -1,0 +1,207 @@
+<svg width="100%" viewBox="0 0 1200 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">rs-connect-four — Connect Four in your terminal — any board size, play, analyse, replay</title>
+  <desc id="hero-desc">A terminal Connect Four game showing a gravity-correct seven-by-six board after twelve moves, per-column evaluations, replay progress, and a game.c4rec record.</desc>
+
+  <style>
+    .title,
+    .subtitle,
+    .eyebrow,
+    .label,
+    .small {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .title { font-size: 46px; font-weight: 700; letter-spacing: -1.3px; fill: #2C2C2A; }
+    .subtitle { font-size: 15px; font-weight: 400; fill: #5F5E5A; }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2.4px; fill: #0F6E56; }
+    .label { font-size: 10px; font-weight: 700; letter-spacing: 1.1px; fill: #5F5E5A; }
+    .small { font-size: 11px; font-weight: 600; fill: #5F5E5A; }
+    .file-name { font-size: 12px; font-weight: 600; fill: #2C2C2A; }
+    .eval-text { font-size: 10px; font-weight: 700; fill: #5F5E5A; }
+
+    .terminal { fill: #F8F7F3; stroke: #5F5E5A; stroke-width: 1.2; }
+    .panel { fill: #F1EFE8; stroke: #C7C5BD; stroke-width: 0.8; }
+    .board-cell { fill: #F8F7F3; stroke: #C7C5BD; stroke-width: 0.8; }
+    .disc-purple { fill: #534AB7; stroke: #3C3489; stroke-width: 1; }
+    .disc-teal { fill: #0F6E56; stroke: #085041; stroke-width: 1; }
+    .disc-shine { fill: none; stroke: #FFFFFF; stroke-width: 1.1; opacity: 0.45; stroke-linecap: round; }
+    .panel-line { stroke: #C7C5BD; stroke-width: 0.8; }
+    .rule { stroke: #0F6E56; stroke-width: 2; stroke-linecap: round; }
+    .dot { fill: #5F5E5A; opacity: 0.5; }
+    .eval-track { fill: #E5E3DC; }
+    .eval-purple { fill: #534AB7; }
+    .eval-teal { fill: #0F6E56; }
+    .eval-gray { fill: #5F5E5A; }
+    .tick { stroke: #5F5E5A; stroke-width: 1.2; stroke-linecap: round; }
+    .tick-active { stroke: #0F6E56; stroke-width: 2; stroke-linecap: round; }
+    .play { fill: #0F6E56; }
+    .file { fill: #F8F7F3; stroke: #5F5E5A; stroke-width: 1; stroke-linejoin: round; }
+
+    @media (prefers-color-scheme: dark) {
+      .title { fill: #E5E5E2; }
+      .subtitle { fill: #B4B2A9; }
+      .eyebrow { fill: #5DCAA5; }
+      .label { fill: #B4B2A9; }
+      .small { fill: #C7C5BD; }
+      .file-name { fill: #E5E5E2; }
+      .eval-text { fill: #C7C5BD; }
+
+      .terminal { fill: #20201E; stroke: #B4B2A9; }
+      .panel { fill: #3A3A37; stroke: #5F5E5A; }
+      .board-cell { fill: #282826; stroke: #5F5E5A; }
+      .disc-purple { fill: #534AB7; stroke: #AFA9EC; }
+      .disc-teal { fill: #0F6E56; stroke: #5DCAA5; }
+      .disc-shine { stroke: #FFFFFF; opacity: 0.35; }
+      .panel-line { stroke: #5F5E5A; }
+      .rule { stroke: #5DCAA5; }
+      .dot { fill: #B4B2A9; }
+      .eval-track { fill: #282826; }
+      .eval-purple { fill: #AFA9EC; }
+      .eval-teal { fill: #5DCAA5; }
+      .eval-gray { fill: #B4B2A9; }
+      .tick { stroke: #B4B2A9; }
+      .tick-active { stroke: #5DCAA5; }
+      .play { fill: #5DCAA5; }
+      .file { fill: #282826; stroke: #B4B2A9; }
+    }
+  </style>
+
+  <!-- Title block -->
+  <text class="eyebrow" x="50" y="91">TERMINAL STRATEGY GAME</text>
+  <text class="title" x="46" y="153">rs-connect-four</text>
+  <text class="subtitle" x="50" y="196">Connect Four in your terminal — any board size,</text>
+  <text class="subtitle" x="50" y="219">play, analyse, replay</text>
+  <path class="rule" d="M50 244 H415"/>
+
+  <!-- Terminal frame -->
+  <rect class="terminal" x="470" y="24" width="700" height="312" rx="14"/>
+  <path class="panel-line" d="M470 72 H1170"/>
+  <circle class="dot" cx="494" cy="48" r="4"/>
+  <circle class="dot" cx="510" cy="48" r="4"/>
+  <circle class="dot" cx="526" cy="48" r="4"/>
+  <text class="label" x="554" y="52">RS-CONNECT-FOUR · ANALYSE</text>
+  <text class="small mono" x="1142" y="52" text-anchor="end">turn 12</text>
+
+  <!-- Seven-by-six vertical board -->
+  <rect class="panel" x="492" y="86" width="380" height="199" rx="8"/>
+  <text class="label" x="508" y="108">BOARD · 7 × 6</text>
+
+  <!-- Row 1 -->
+  <rect class="board-cell" x="520" y="128" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="564" y="128" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="608" y="128" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="652" y="128" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="696" y="128" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="740" y="128" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="784" y="128" width="40" height="20" rx="6"/>
+  <!-- Row 2 -->
+  <rect class="board-cell" x="520" y="153" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="564" y="153" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="608" y="153" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="652" y="153" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="696" y="153" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="740" y="153" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="784" y="153" width="40" height="20" rx="6"/>
+  <!-- Row 3 -->
+  <rect class="board-cell" x="520" y="178" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="564" y="178" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="608" y="178" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="652" y="178" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="696" y="178" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="740" y="178" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="784" y="178" width="40" height="20" rx="6"/>
+  <!-- Row 4 -->
+  <rect class="board-cell" x="520" y="203" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="564" y="203" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="608" y="203" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="652" y="203" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="696" y="203" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="740" y="203" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="784" y="203" width="40" height="20" rx="6"/>
+  <!-- Row 5 -->
+  <rect class="board-cell" x="520" y="228" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="564" y="228" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="608" y="228" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="652" y="228" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="696" y="228" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="740" y="228" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="784" y="228" width="40" height="20" rx="6"/>
+  <!-- Row 6 -->
+  <rect class="board-cell" x="520" y="253" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="564" y="253" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="608" y="253" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="652" y="253" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="696" y="253" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="740" y="253" width="40" height="20" rx="6"/>
+  <rect class="board-cell" x="784" y="253" width="40" height="20" rx="6"/>
+
+  <!-- Twelve discs: six purple and six teal, stacked from the bottom -->
+  <circle class="disc-teal" cx="540" cy="238" r="8"/>
+  <circle class="disc-purple" cx="584" cy="238" r="8"/>
+  <circle class="disc-teal" cx="628" cy="238" r="8"/>
+  <circle class="disc-purple" cx="672" cy="238" r="8"/>
+  <circle class="disc-purple" cx="628" cy="213" r="8"/>
+  <circle class="disc-teal" cx="672" cy="213" r="8"/>
+  <circle class="disc-purple" cx="540" cy="263" r="8"/>
+  <circle class="disc-teal" cx="584" cy="263" r="8"/>
+  <circle class="disc-purple" cx="628" cy="263" r="8"/>
+  <circle class="disc-teal" cx="672" cy="263" r="8"/>
+  <circle class="disc-purple" cx="716" cy="263" r="8"/>
+  <circle class="disc-teal" cx="760" cy="263" r="8"/>
+  <path class="disc-shine" d="M535 235 Q540 231 545 235 M579 235 Q584 231 589 235 M623 210 Q628 206 633 210 M667 210 Q672 206 677 210 M535 260 Q540 256 545 260 M579 260 Q584 256 589 260 M623 260 Q628 256 633 260 M667 260 Q672 256 677 260 M711 260 Q716 256 721 260 M755 260 Q760 256 765 260"/>
+
+  <!-- Per-column evaluations -->
+  <rect class="panel" x="894" y="86" width="252" height="199" rx="8"/>
+  <text class="label" x="910" y="108">COLUMN EVALUATION</text>
+
+  <text class="eval-text mono" x="911" y="135">a</text>
+  <rect class="eval-track" x="929" y="126" width="147" height="10" rx="5"/>
+  <rect class="eval-teal" x="929" y="126" width="91" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="135" text-anchor="end">+12</text>
+
+  <text class="eval-text mono" x="911" y="158">b</text>
+  <rect class="eval-track" x="929" y="149" width="147" height="10" rx="5"/>
+  <rect class="eval-gray" x="929" y="149" width="58" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="158" text-anchor="end">+4</text>
+
+  <text class="eval-text mono" x="911" y="181">c</text>
+  <rect class="eval-track" x="929" y="172" width="147" height="10" rx="5"/>
+  <rect class="eval-teal" x="929" y="172" width="116" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="181" text-anchor="end">+18</text>
+
+  <text class="eval-text mono" x="911" y="204">d</text>
+  <rect class="eval-track" x="929" y="195" width="147" height="10" rx="5"/>
+  <rect class="eval-purple" x="929" y="195" width="134" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="204" text-anchor="end">+22</text>
+
+  <text class="eval-text mono" x="911" y="227">e</text>
+  <rect class="eval-track" x="929" y="218" width="147" height="10" rx="5"/>
+  <rect class="eval-teal" x="929" y="218" width="78" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="227" text-anchor="end">+9</text>
+
+  <text class="eval-text mono" x="911" y="250">f</text>
+  <rect class="eval-track" x="929" y="241" width="147" height="10" rx="5"/>
+  <rect class="eval-gray" x="929" y="241" width="31" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="250" text-anchor="end">−3</text>
+
+  <text class="eval-text mono" x="911" y="273">g</text>
+  <rect class="eval-track" x="929" y="264" width="147" height="10" rx="5"/>
+  <rect class="eval-purple" x="929" y="264" width="18" height="10" rx="5"/>
+  <text class="eval-text mono" x="1129" y="273" text-anchor="end">?</text>
+
+  <!-- Replay strip: twelve active ticks out of eighteen -->
+  <rect class="panel" x="492" y="296" width="390" height="29" rx="8"/>
+  <path class="play" d="M510 305 L510 317 L520 311 Z"/>
+  <text class="small mono" x="529" y="315">12/18</text>
+  <path class="tick-active" d="M600 304 V317 M614 304 V317 M628 304 V317 M642 304 V317 M656 304 V317 M670 304 V317 M684 304 V317 M698 304 V317 M712 304 V317 M726 304 V317 M740 304 V317 M754 304 V317 M600 321 H754"/>
+  <path class="tick" d="M768 304 V317 M782 304 V317 M796 304 V317 M810 304 V317 M824 304 V317 M838 304 V317"/>
+
+  <!-- Record file -->
+  <rect class="panel" x="894" y="296" width="252" height="29" rx="8"/>
+  <path class="file" d="M910 301 H922 L929 308 V320 H910 Z M922 301 V308 H929"/>
+  <path class="panel-line" d="M914 312 H925 M914 316 H925"/>
+  <text class="file-name mono" x="942" y="315">game.c4rec</text>
+</svg>
