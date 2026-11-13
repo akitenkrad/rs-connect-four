@@ -164,6 +164,7 @@ pub enum Msg {
     EndUnfinished,
     Paused,
     Playing,
+    Finished,
     Speed,
     Turn,
     Board,
@@ -194,7 +195,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 54] = [
         Self::TitleSubtitle,
         Self::StartGame,
         Self::Difficulty,
@@ -221,6 +222,7 @@ impl Msg {
         Self::EndUnfinished,
         Self::Paused,
         Self::Playing,
+        Self::Finished,
         Self::Speed,
         Self::Turn,
         Self::Board,
@@ -304,6 +306,8 @@ impl Msg {
             (Self::Paused, Lang::Ja) => "一時停止",
             (Self::Playing, Lang::En) => "Playing",
             (Self::Playing, Lang::Ja) => "再生中",
+            (Self::Finished, Lang::En) => "Finished",
+            (Self::Finished, Lang::Ja) => "再生終了",
             (Self::Speed, Lang::En) => "Speed",
             (Self::Speed, Lang::Ja) => "速度",
             (Self::Turn, Lang::En) => "Turn",

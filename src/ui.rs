@@ -117,7 +117,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     draw_particles(frame.buffer_mut(), app, area);
     if app.screen == Screen::GameOver {
-        draw_result(frame, app, area);
+        let (_, _, side, _) = game_layout(area);
+        let (result, _) = game_over_side_layout(app, side);
+        draw_result(frame, app, result);
     }
 }
 
@@ -180,12 +182,28 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_game(frame: &mut Frame, app: &App, area: Rect) {
-    let [status, middle, help] = Layout::vertical([Constraint::Length(3), Constraint::Fill(1), Constraint::Length(4)]).areas(area);
+    let (status, board, side, help) = game_layout(area);
     draw_status(frame, app, status);
-    let [board, side] = Layout::horizontal([Constraint::Fill(1), Constraint::Length(SIDE_WIDTH)]).areas(middle);
     draw_board(frame, app, board);
-    draw_side(frame, app, side);
+    if app.screen == Screen::GameOver {
+        let (_, log) = game_over_side_layout(app, side);
+        draw_move_log(frame, app, log);
+    } else {
+        draw_side(frame, app, side);
+    }
     draw_help(frame, app, help);
+}
+
+fn game_layout(area: Rect) -> (Rect, Rect, Rect, Rect) {
+    let [status, middle, help] = Layout::vertical([Constraint::Length(3), Constraint::Fill(1), Constraint::Length(4)]).areas(area);
+    let [board, side] = Layout::horizontal([Constraint::Fill(1), Constraint::Length(SIDE_WIDTH)]).areas(middle);
+    (status, board, side, help)
+}
+
+fn game_over_side_layout(app: &App, area: Rect) -> (Rect, Rect) {
+    let result_height = 4 + result_key_lines(app, area.width.saturating_sub(2)).len() as u16;
+    let [result, log] = Layout::vertical([Constraint::Length(result_height), Constraint::Fill(1)]).areas(area);
+    (result, log)
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
@@ -194,7 +212,9 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
         Style::new().fg(color(BG)).bg(color(ACCENT)).add_modifier(Modifier::BOLD),
     )];
     if let Some(replay) = app.replay() {
-        let state = if replay.paused {
+        let state = if replay.position == replay.record.moves.len() {
+            Msg::Finished.text(app.lang)
+        } else if replay.paused {
             Msg::Paused.text(app.lang)
         } else {
             Msg::Playing.text(app.lang)
@@ -376,7 +396,13 @@ fn draw_preview(buffer: &mut Buffer, x: u16, y: u16, disc: Disc) {
 }
 
 fn draw_side(frame: &mut Frame, app: &App, area: Rect) {
-    let [info, stats, log] = Layout::vertical([Constraint::Length(7), Constraint::Length(4), Constraint::Fill(1)]).areas(area);
+    let (info, stats, log) = if app.replay().is_some() {
+        let [info, log] = Layout::vertical([Constraint::Length(6), Constraint::Fill(1)]).areas(area);
+        (info, None, log)
+    } else {
+        let [info, stats, log] = Layout::vertical([Constraint::Length(7), Constraint::Length(4), Constraint::Fill(1)]).areas(area);
+        (info, Some(stats), log)
+    };
     let human_disc = app.human_disc();
     let cpu_disc = human_disc.other();
     let mut info_lines = vec![
@@ -388,12 +414,12 @@ fn draw_side(frame: &mut Frame, app: &App, area: Rect) {
             Span::styled(format!(" {} ", app.side_name(Side::Cpu)), fg(DIM)),
             Span::styled(cpu_disc.label(app.lang), fg(disc_color(cpu_disc)).add_modifier(Modifier::BOLD)),
         ]),
-        Line::from(vec![
-            Span::styled(format!(" {} ", Msg::Difficulty.text(app.lang)), fg(DIM)),
-            Span::styled(app.difficulty.label(app.lang), fg(TEXT)),
-        ]),
     ];
     if app.replay().is_none() {
+        info_lines.push(Line::from(vec![
+            Span::styled(format!(" {} ", Msg::Difficulty.text(app.lang)), fg(DIM)),
+            Span::styled(app.difficulty.label(app.lang), fg(TEXT)),
+        ]));
         let hint = match &app.hint {
             Hint::None => format!("h: {}", Msg::Hint.text(app.lang)),
             Hint::Thinking => Msg::HintThinking.text(app.lang).into(),
@@ -407,14 +433,20 @@ fn draw_side(frame: &mut Frame, app: &App, area: Rect) {
         info,
     );
 
-    let stats_line = app.lang.stats(app.stats.wins, app.stats.losses, app.stats.draws);
-    frame.render_widget(
-        Paragraph::new(vec![Line::styled(stats_line, fg(TEXT).add_modifier(Modifier::BOLD))])
-            .block(panel(&format!(" {} ", Msg::SessionScore.text(app.lang)))),
-        stats,
-    );
+    if let Some(stats) = stats {
+        let stats_line = app.lang.stats(app.stats.wins, app.stats.losses, app.stats.draws);
+        frame.render_widget(
+            Paragraph::new(vec![Line::styled(stats_line, fg(TEXT).add_modifier(Modifier::BOLD))])
+                .block(panel(&format!(" {} ", Msg::SessionScore.text(app.lang)))),
+            stats,
+        );
+    }
 
-    let rows = log.height.saturating_sub(2) as usize;
+    draw_move_log(frame, app, log);
+}
+
+fn draw_move_log(frame: &mut Frame, app: &App, area: Rect) {
+    let rows = area.height.saturating_sub(2) as usize;
     let start = app.log.len().saturating_sub(rows);
     let lines = app.log[start..]
         .iter()
@@ -427,7 +459,7 @@ fn draw_side(frame: &mut Frame, app: &App, area: Rect) {
             ])
         })
         .collect::<Vec<_>>();
-    frame.render_widget(Paragraph::new(lines).block(panel(&format!(" {} ", Msg::MoveLog.text(app.lang)))), log);
+    frame.render_widget(Paragraph::new(lines).block(panel(&format!(" {} ", Msg::MoveLog.text(app.lang)))), area);
 }
 
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
@@ -496,8 +528,30 @@ fn draw_particles(buffer: &mut Buffer, app: &App, area: Rect) {
     }
 }
 
+fn result_key_lines(app: &App, available_width: u16) -> Vec<Line<'static>> {
+    let ((first_key, first_label), (second_key, second_label)) = if app.replay().is_some() {
+        (("←", Msg::Back.text(app.lang)), ("q", Msg::End.text(app.lang)))
+    } else {
+        (("Enter", Msg::NewGame.text(app.lang)), ("t", Msg::Title.text(app.lang)))
+    };
+    let combined = Line::from(vec![
+        key(first_key),
+        Span::styled(format!(" {first_label} "), fg(DIM)),
+        key(second_key),
+        Span::styled(format!(" {second_label}"), fg(DIM)),
+    ]);
+    if combined.width() <= usize::from(available_width) {
+        vec![combined]
+    } else {
+        vec![
+            Line::from(vec![key(first_key), Span::styled(format!(" {first_label}"), fg(DIM))]),
+            Line::from(vec![key(second_key), Span::styled(format!(" {second_label}"), fg(DIM))]),
+        ]
+    }
+}
+
 fn draw_result(frame: &mut Frame, app: &App, area: Rect) {
-    let rect = centered(area, 44, 8);
+    let rect = area;
     let (headline, result_color) = match app.game.outcome() {
         Some(Outcome::Win { side, .. }) => {
             let disc = app.game.disc_for(side);
@@ -512,26 +566,10 @@ fn draw_result(frame: &mut Frame, app: &App, area: Rect) {
         shade(result_color, -70)
     };
     let mut lines = vec![
-        Line::raw(""),
         Line::styled(headline, fg(result_color).add_modifier(Modifier::BOLD)),
         Line::styled(app.lang.moves_count(app.game.history.len()), fg(TEXT)),
-        Line::raw(""),
     ];
-    if app.replay().is_some() {
-        lines.push(Line::from(vec![
-            key("←"),
-            Span::styled(format!(" {}   ", Msg::Back.text(app.lang)), fg(DIM)),
-            key("q"),
-            Span::styled(format!(" {}", Msg::End.text(app.lang)), fg(DIM)),
-        ]));
-    } else {
-        lines.push(Line::from(vec![
-            key("Enter"),
-            Span::styled(format!(" {}   ", Msg::NewGame.text(app.lang)), fg(DIM)),
-            key("t"),
-            Span::styled(format!(" {}", Msg::Title.text(app.lang)), fg(DIM)),
-        ]));
-    }
+    lines.extend(result_key_lines(app, area.width.saturating_sub(2)));
     frame.render_widget(Clear, rect);
     frame.render_widget(
         Paragraph::new(lines).alignment(Alignment::Center).block(

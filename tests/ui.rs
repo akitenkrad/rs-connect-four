@@ -2,7 +2,9 @@ use std::time::{Duration, Instant};
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::style::Color;
 use ratatui::text::Line;
 use rs_connect_four::ai::Difficulty;
 use rs_connect_four::app::{Analysis, App, Hint, Particle, Placement, Screen};
@@ -43,6 +45,13 @@ fn render_at(app: &App, width: u16, height: u16) -> String {
         assert!(Line::raw(line).width() <= usize::from(width), "line exceeds {width} columns: {line:?}");
     }
     output
+}
+
+fn render_buffer(app: &App) -> Buffer {
+    let (width, height) = required_terminal_size(app.game.size);
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw(frame, app)).unwrap();
+    terminal.backend().buffer().clone()
 }
 
 fn game(size: BoardSize, first: Side, moves: &[usize]) -> Game {
@@ -284,6 +293,180 @@ fn replay_status_omits_hint_and_human_directed_messages() {
 }
 
 #[test]
+fn replay_omits_play_only_difficulty_and_session_score() {
+    let size = BoardSize::default();
+    for lang in [Lang::En, Lang::Ja] {
+        let mut normal = App::with_size(size).with_lang(lang);
+        normal.start();
+        let normal_screen = render(&normal);
+        assert!(normal_screen.contains(Msg::Difficulty.text(lang)), "{normal_screen}");
+        assert!(normal_screen.contains(Msg::SessionScore.text(lang)), "{normal_screen}");
+
+        let replay = App::new_replay(record(size, true), Duration::from_millis(1_500), true, false, lang);
+        let replay_screen = render(&replay);
+        assert!(!replay_screen.contains(Msg::Difficulty.text(lang)), "{replay_screen}");
+        assert!(!replay_screen.contains(Msg::SessionScore.text(lang)), "{replay_screen}");
+    }
+}
+
+#[test]
+fn replay_header_finishes_at_end_and_returns_to_playing_after_step_back() {
+    let size = BoardSize::default();
+    for (lang, finished) in [(Lang::En, "Finished"), (Lang::Ja, "再生終了")] {
+        for paused in [false, true] {
+            let mut replay = App::new_replay(record(size, true), Duration::from_millis(1_500), paused, false, lang);
+            replay.on_key(KeyEvent::from(KeyCode::End));
+            let end = render(&replay);
+            assert!(end.contains(finished), "{end}");
+            assert!(!end.contains(Msg::Playing.text(lang)), "{end}");
+            assert!(!end.contains(Msg::Paused.text(lang)), "{end}");
+        }
+
+        let mut replay = App::new_replay(record(size, true), Duration::from_millis(1_500), false, false, lang);
+        replay.on_key(KeyEvent::from(KeyCode::End));
+        replay.on_key(KeyEvent::from(KeyCode::Left));
+        let stepped_back = render(&replay);
+        assert!(stepped_back.contains(Msg::Playing.text(lang)), "{stepped_back}");
+        assert!(!stepped_back.contains(finished), "{stepped_back}");
+    }
+}
+
+#[test]
+fn result_panel_stays_beside_board_and_preserves_winning_cells() {
+    const SIDE_WIDTH: u16 = 28;
+    let size = BoardSize::default();
+    for lang in [Lang::En, Lang::Ja] {
+        for replay in [false, true] {
+            let mut app = if replay {
+                let horizontal_win = Record {
+                    size,
+                    first: Side::Human,
+                    names: [Some("Alice".into()), Some("Bob".into())],
+                    moves: vec![0, 0, 1, 1, 2, 2, 3],
+                };
+                let mut app = App::new_replay(horizontal_win, Duration::from_millis(1_500), true, false, lang);
+                app.on_key(KeyEvent::from(KeyCode::End));
+                app
+            } else {
+                let mut app = App::with_size(size).with_lang(lang);
+                app.game = game(size, Side::Human, &[0, 0, 1, 1, 2, 2, 3]);
+                app.screen = Screen::GameOver;
+                app.message = Msg::HumanWins.text(lang).into();
+                app
+            };
+            app.frame = 0;
+
+            let buffer = render_buffer(&app);
+            let panel_x = buffer
+                .content
+                .iter()
+                .enumerate()
+                .find_map(|(index, cell)| (cell.symbol() == "╔").then_some(index as u16 % buffer.area.width))
+                .expect("result panel top-left corner");
+            let panel_y = buffer
+                .content
+                .iter()
+                .enumerate()
+                .find_map(|(index, cell)| (cell.symbol() == "╔").then_some(index as u16 / buffer.area.width))
+                .expect("result panel top-left corner");
+            assert!(
+                panel_x >= buffer.area.width - SIDE_WIDTH,
+                "panel x={panel_x}, width={}\n{}",
+                buffer.area.width,
+                render(&app)
+            );
+            assert_eq!(panel_y, 3, "result panel must start at the top of the side column\n{}", render(&app));
+
+            let board_width = buffer.area.width - SIDE_WIDTH;
+            let middle_height = buffer.area.height - 7;
+            let content_x = (board_width - size.cols as u16 * 6) / 2;
+            let content_y = 3 + (middle_height - (size.rows as u16 * 2 + 3)) / 2;
+            let bottom_row_y = content_y + 2 + (size.rows as u16 - 1) * 2;
+            let red_disc_top = Color::Rgb(193, 178, 255);
+            for column in 0..4 {
+                let center_x = content_x + column * 6 + 2;
+                assert_eq!(
+                    buffer[(center_x, bottom_row_y)].bg,
+                    red_disc_top,
+                    "winning disc at column {column} was covered\n{}",
+                    render(&app)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn game_over_keeps_move_log_and_last_move_in_normal_and_replay() {
+    let size = BoardSize::default();
+    for lang in [Lang::En, Lang::Ja] {
+        let mut normal = App::with_size(size).with_lang(lang);
+        normal.game = game(size, Side::Human, &[0, 0, 1, 1, 2, 2, 3]);
+        normal.log = normal
+            .game
+            .history
+            .iter()
+            .map(|&(side, column)| (side, normal.game.disc_for(side), column))
+            .collect();
+        normal.screen = Screen::GameOver;
+        normal.message = Msg::HumanWins.text(lang).into();
+
+        let mut replay = App::new_replay(
+            Record {
+                size,
+                first: Side::Human,
+                names: [Some("Alice".into()), Some("Bob".into())],
+                moves: vec![0, 0, 1, 1, 2, 2, 3],
+            },
+            Duration::from_millis(1_500),
+            true,
+            false,
+            lang,
+        );
+        replay.on_key(KeyEvent::from(KeyCode::End));
+
+        for app in [&normal, &replay] {
+            let screen = render(app);
+            assert!(screen.contains(Msg::MoveLog.text(lang)), "move log panel missing:\n{screen}");
+            let last_move = screen.lines().find(|line| line.contains("7.")).expect("last move row");
+            assert!(last_move.contains("d"), "last move column missing from {last_move:?}\n{screen}");
+        }
+    }
+}
+
+#[test]
+fn result_text_is_complete_at_minimum_size_in_both_languages() {
+    let size = BoardSize::default();
+    for lang in [Lang::En, Lang::Ja] {
+        let mut normal = App::with_size(size).with_lang(lang);
+        normal.game = game(size, Side::Human, &[0, 0, 1, 1, 2, 2, 3]);
+        normal.screen = Screen::GameOver;
+        normal.message = Msg::HumanWins.text(lang).into();
+        let normal_screen = render(&normal);
+        for expected in [
+            Msg::HumanWins.text(lang).to_string(),
+            lang.moves_count(7),
+            Msg::NewGame.text(lang).to_string(),
+            Msg::Title.text(lang).to_string(),
+        ] {
+            assert!(normal_screen.contains(&expected), "missing {expected:?}\n{normal_screen}");
+        }
+
+        let mut replay = App::new_replay(record(size, true), Duration::from_millis(1_500), true, false, lang);
+        replay.on_key(KeyEvent::from(KeyCode::End));
+        let replay_screen = render(&replay);
+        for expected in [
+            lang.winner("Alice"),
+            lang.moves_count(7),
+            Msg::Back.text(lang).to_string(),
+            Msg::End.text(lang).to_string(),
+        ] {
+            assert!(replay_screen.contains(&expected), "missing {expected:?}\n{replay_screen}");
+        }
+    }
+}
+
+#[test]
 #[ignore = "screen dump for visual inspection"]
 fn dump_representative_screens() {
     let mut app = App::new();
@@ -292,6 +475,12 @@ fn dump_representative_screens() {
     app.show_evaluation = true;
     app.analysis = Analysis::Thinking { job_id: 1, for_hint: false };
     println!("{}", render(&app));
+
+    for lang in [Lang::En, Lang::Ja] {
+        let mut replay = App::new_replay(record(BoardSize::default(), true), Duration::from_millis(1_500), true, false, lang);
+        replay.on_key(KeyEvent::from(KeyCode::End));
+        println!("{}", render(&replay));
+    }
 }
 
 #[test]
