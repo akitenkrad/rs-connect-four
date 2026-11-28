@@ -116,9 +116,9 @@ With [VHS](https://github.com/charmbracelet/vhs), a tape file such as:
 Output c4.gif
 Set Width 1200
 Set Height 700
-Type "rs-connect-four replay game.c4rec --interval 1200 --exit-on-end"
+Type "rs-connect-four replay game.c4rec --interval 1200 --exit-on-end --graphics off"
 Enter
 Sleep 30s
 ```
 
-`--exit-on-end` leaves the final board and result on screen for three seconds and then quits, so the recording ends cleanly. Use `--paused` instead if you want to step through the game by hand while recording.
+`--exit-on-end` leaves the final board and result on screen for three seconds and then quits, so the recording ends cleanly. With VHS, always pass `--graphics off`: VHS answers the image query as a Sixel terminal, but images do not show up in its recordings. Use `--paused` instead if you want to step through the game by hand while recording.

@@ -8,6 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::ai::{self, Difficulty, Rng};
 use crate::game::{BoardSize, Cell, Disc, Evaluation, Game, Outcome, Side};
+use crate::graphics::{GraphicsDetection, TerminalPixelSize, update_cell_pixels};
 use crate::i18n::{Lang, Msg};
 use crate::record::{Record, to_text};
 use crate::search::{SearchLimits, SearchResult, best_moves, search};
@@ -20,6 +21,7 @@ const BOARD_PRESETS: [(usize, usize); 6] = [(7, 6), (6, 5), (5, 4), (8, 7), (9, 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Title,
+    About,
     Playing,
     GameOver,
 }
@@ -131,6 +133,8 @@ pub struct App {
     pub game_over_at: Option<Instant>,
     pub stats: Stats,
     pub should_quit: bool,
+    /// 端末画像方式の判定結果．段 1 では表示に使わず，持っておくだけ．
+    pub graphics: GraphicsDetection,
     record_dir: PathBuf,
     rng: Rng,
     generation: u64,
@@ -173,6 +177,7 @@ impl App {
             game_over_at: None,
             stats: Stats::default(),
             should_quit: false,
+            graphics: GraphicsDetection::default(),
             record_dir: PathBuf::from("."),
             rng: Rng::seeded(),
             generation: 0,
@@ -207,6 +212,16 @@ impl App {
 
     pub fn set_record_dir(&mut self, directory: impl Into<PathBuf>) {
         self.record_dir = directory.into();
+    }
+
+    /// 起動時の画像方式の判定結果を受け取る．
+    pub fn set_graphics_detection(&mut self, detection: GraphicsDetection) {
+        self.graphics = detection;
+    }
+
+    /// 端末の大きさが変わったときに，1 セルの画素数を求め直す．
+    pub fn update_graphics_cell_pixels(&mut self, size: TerminalPixelSize) {
+        self.graphics.cell_pixels = update_cell_pixels(self.graphics.cell_pixels, size);
     }
 
     pub fn replay(&self) -> Option<&ReplayState> {
@@ -269,7 +284,19 @@ impl App {
 
     pub fn on_key(&mut self, key: KeyEvent) {
         let ctrl_c = key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c');
-        if ctrl_c || key.code == KeyCode::Char('q') {
+        if ctrl_c {
+            self.should_quit = true;
+            self.invalidate_jobs();
+            return;
+        }
+        // About では `q` も戻るキー（終了しない）．ほかのキーは受け付けない．
+        if self.screen == Screen::About {
+            if matches!(key.code, KeyCode::Esc | KeyCode::Char('a') | KeyCode::Char('q')) {
+                self.screen = Screen::Title;
+            }
+            return;
+        }
+        if key.code == KeyCode::Char('q') {
             self.should_quit = true;
             self.invalidate_jobs();
             return;
@@ -285,6 +312,7 @@ impl App {
         }
         match self.screen {
             Screen::Title => self.on_title_key(key.code),
+            Screen::About => unreachable!("About input is handled before screen-specific input"),
             Screen::Playing => self.on_play_key(key.code),
             Screen::GameOver => match key.code {
                 KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Char('n') => self.start(),
@@ -302,6 +330,7 @@ impl App {
             KeyCode::Char('f') => self.first = self.first.other(),
             KeyCode::Char('l') => self.lang = self.lang.toggle(),
             KeyCode::Char('z') => self.cycle_size(),
+            KeyCode::Char('a') => self.screen = Screen::About,
             _ => {}
         }
     }
@@ -739,7 +768,7 @@ impl App {
                 Some(Outcome::Win { side: Side::Cpu, .. }) if self.particles.len() < 120 => self.spawn_rain(),
                 _ => {}
             }
-        } else if self.screen == Screen::Title {
+        } else if matches!(self.screen, Screen::Title | Screen::About) {
             self.particles.clear();
         }
         for particle in &mut self.particles {

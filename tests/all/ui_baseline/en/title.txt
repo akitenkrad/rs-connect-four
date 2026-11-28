@@ -1,0 +1,26 @@
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                ●  ●  ●  ●    CONNECT FOUR                                
+                               ●  ●  ●  ●  DROP · ALIGN · WIN                             
+                                        ●  ●  ●  ●                                        
+                                      rs-connect-four                                     
+                 Connect Four — any board size, analysis and record replay                
+                 ╭ Settings ────────────────────────────────────────────╮                 
+                 │                                                      │                 
+                 │   Enter   Start game                                 │                 
+                 │   d   Difficulty   Normal                            │                 
+                 │   f   First player You                               │                 
+                 │   z   Board size   7×6                               │                 
+                 │   l   Language     English                           │                 
+                 │   q   Quit                                           │                 
+                 │                                                      │                 
+                 ╰──────────────────────────────────────────────────────╯                 
+                               Press Enter / Space to start                               
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          

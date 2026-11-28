@@ -26,7 +26,10 @@ cargo run --release
 rs-connect-four                                                   # play on 7 x 6
 rs-connect-four --cols 9 --rows 7                                 # a wider board
 rs-connect-four replay examples/records/standard-red-wins.c4rec   # replay a game record
+rs-connect-four graphics                                          # check terminal image support
 ```
+
+タイトル画面で `a` を押すと About 画面（ルール，列ごとの評価の読み方，難しさの違い，操作，バージョン）が開きます．`--graphics auto|kitty|sixel|iterm2|off` で端末の画像方式を選べます（既定は `auto`）．[遊び方](docs/gameplay.ja.md#端末の画像) を参照してください．
 
 ## ドキュメント
 

@@ -19,7 +19,7 @@ fn render(app: &App) -> String {
     render_at(app, width, height)
 }
 
-fn render_at(app: &App, width: u16, height: u16) -> String {
+pub(crate) fn render_at(app: &App, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| draw(frame, app)).unwrap();
     let buffer = terminal.backend().buffer();

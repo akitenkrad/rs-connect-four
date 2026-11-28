@@ -26,7 +26,10 @@ The standard 7 × 6 board needs a 72 × 24 terminal (90 × 30 for the largest bo
 rs-connect-four                                                   # play on 7 x 6
 rs-connect-four --cols 9 --rows 7                                 # a wider board
 rs-connect-four replay examples/records/standard-red-wins.c4rec   # replay a game record
+rs-connect-four graphics                                          # check terminal image support
 ```
+
+Press `a` on the title screen to open the About screen (rules, how to read the column evaluations, difficulty levels, controls and version). `--graphics auto|kitty|sixel|iterm2|off` chooses the terminal image protocol (default `auto`); see [gameplay](docs/gameplay.md#terminal-images).
 
 ## Documentation
 

@@ -116,9 +116,9 @@ asciinema rec -c "rs-connect-four replay game.c4rec --exit-on-end" c4.cast
 Output c4.gif
 Set Width 1200
 Set Height 700
-Type "rs-connect-four replay game.c4rec --interval 1200 --exit-on-end"
+Type "rs-connect-four replay game.c4rec --interval 1200 --exit-on-end --graphics off"
 Enter
 Sleep 30s
 ```
 
-`--exit-on-end` は最終盤面と結果を 3 秒間表示してから終了するので，録画がきれいに終わります．録画しながら手動で 1 手ずつ進めたい場合は，代わりに `--paused` を使ってください．
+`--exit-on-end` は最終盤面と結果を 3 秒間表示してから終了するので，録画がきれいに終わります．VHS では必ず `--graphics off` を付けてください．VHS は画像の問い合わせに Sixel 端末として応答しますが，その録画には画像が映りません．録画しながら手動で 1 手ずつ進めたい場合は，代わりに `--paused` を使ってください．

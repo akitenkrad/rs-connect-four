@@ -6,11 +6,12 @@ use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Clear, Padding, Paragraph},
+    widgets::{Block, BorderType, Clear, Padding, Paragraph, Wrap},
 };
 
 use crate::ai::evaluation_label as hint_label;
 use crate::app::{Analysis, App, Hint, Screen};
+use crate::build_info;
 use crate::game::{BoardSize, Cell, DEFAULT_COLS, DEFAULT_ROWS, Disc, Evaluation, Outcome, Side, column_name};
 use crate::i18n::Msg;
 
@@ -43,6 +44,11 @@ pub const MIN_HEIGHT: u16 = required_terminal_size(BoardSize {
     rows: DEFAULT_ROWS,
 })
 .1;
+
+/// About 画面は盤の大きさによらず 80×24 で読めるようにする．
+pub const ABOUT_MIN_WIDTH: u16 = 80;
+/// About 画面の最小端末高．
+pub const ABOUT_MIN_HEIGHT: u16 = 24;
 
 /// 盤面，サイドパネル，操作案内が収まる最小端末サイズを返す．
 pub const fn required_terminal_size(size: BoardSize) -> (u16, u16) {
@@ -104,7 +110,11 @@ fn key(label: &str) -> Span<'static> {
 pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(color(BG)).fg(color(TEXT))), area);
-    let (required_width, required_height) = required_terminal_size(app.game.size);
+    let (required_width, required_height) = if app.screen == Screen::About {
+        (ABOUT_MIN_WIDTH, ABOUT_MIN_HEIGHT)
+    } else {
+        required_terminal_size(app.game.size)
+    };
     if area.width < required_width || area.height < required_height {
         let message = app.lang.resize(required_width, required_height, area.width, area.height);
         frame.render_widget(Paragraph::new(message).alignment(Alignment::Center), centered(area, area.width, 3));
@@ -113,6 +123,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
 
     match app.screen {
         Screen::Title => draw_title(frame, app, area),
+        Screen::About => draw_about(frame, app, area),
         Screen::Playing | Screen::GameOver => draw_game(frame, app, area),
     }
     draw_particles(frame.buffer_mut(), app, area);
@@ -167,7 +178,13 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
             format!("{}×{}", app.game.size.cols, app.game.size.rows),
         ),
         row("l", Msg::Language.text(app.lang), app.lang.label().into()),
-        row("q", Msg::Quit.text(app.lang), String::new()),
+        Line::from(vec![
+            Span::raw("  "),
+            key("q"),
+            Span::styled(format!("  {:<12} ", Msg::Quit.text(app.lang)), fg(DIM)),
+            key("a"),
+            Span::styled(format!("  {}", Msg::About.text(app.lang)), fg(DIM)),
+        ]),
     ];
     frame.render_widget(
         Paragraph::new(lines).block(panel(&format!(" {} ", Msg::Settings.text(app.lang))).padding(Padding::vertical(1))),
@@ -179,6 +196,54 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
             footer,
         );
     }
+    frame.render_widget(
+        Paragraph::new(Span::styled(build_info::short_version(), fg(DIM))).alignment(Alignment::Right),
+        Rect::new(area.x, area.bottom().saturating_sub(1), area.width.saturating_sub(1), 1),
+    );
+}
+
+fn draw_about(frame: &mut Frame, app: &App, area: Rect) {
+    let heading = |message: Msg| Line::styled(message.text(app.lang), fg(ACCENT).add_modifier(Modifier::BOLD));
+    let text = |message: Msg| Line::styled(format!("  {}", message.text(app.lang)), fg(TEXT));
+    let lines = vec![
+        Line::styled(Msg::AboutDescription.text(app.lang), fg(TEXT).add_modifier(Modifier::BOLD)),
+        Line::raw(""),
+        heading(Msg::AboutRules),
+        text(Msg::AboutRuleDrop),
+        text(Msg::AboutRuleWin),
+        heading(Msg::AboutEvaluation),
+        text(Msg::AboutEvalProved),
+        text(Msg::AboutEvalScore),
+        text(Msg::AboutEvalPending),
+        heading(Msg::AboutDifficulty),
+        text(Msg::AboutEasy),
+        text(Msg::AboutNormal),
+        text(Msg::AboutStrong),
+        text(Msg::AboutCommon),
+        heading(Msg::AboutControls),
+        text(Msg::AboutControlPlay),
+        text(Msg::AboutControlGame),
+        text(Msg::AboutControlTitle),
+        Line::raw(""),
+        Line::from(vec![
+            Span::styled(format!("{}: ", Msg::AboutVersion.text(app.lang)), fg(DIM)),
+            Span::styled(build_info::short_version(), fg(TEXT)),
+        ]),
+        Line::from(vec![
+            Span::styled(format!("{}: ", Msg::AboutRepository.text(app.lang)), fg(DIM)),
+            Span::styled(env!("CARGO_PKG_REPOSITORY"), fg(TEXT)),
+        ]),
+    ];
+    let title = format!(" {} ", Msg::About.text(app.lang));
+    let block = panel(&title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let [content, footer] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(inner);
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), content);
+    frame.render_widget(
+        Paragraph::new(Span::styled(Msg::AboutBack.text(app.lang), fg(ACCENT))).alignment(Alignment::Center),
+        footer,
+    );
 }
 
 fn draw_game(frame: &mut Frame, app: &App, area: Rect) {

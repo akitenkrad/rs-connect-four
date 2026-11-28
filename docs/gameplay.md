@@ -24,8 +24,11 @@ Run `rs-connect-four` (or `cargo run --release`) to open the title screen.
 | `f` | First player (plays Red) | You / CPU |
 | `z` | Board size | 7×6 / 6×5 / 5×4 / 8×7 / 9×7 / 10×9 |
 | `l` | Language | English / 日本語 |
+| `a` | About screen | One-line summary, rules, how to read the column evaluations, difficulty levels, controls, version and repository URL. `Esc`, `a` or `q` goes back to the title (`q` does not quit here). The About screen fits in 80 × 24 cells, whatever the board size |
 | `Enter` / `Space` | Start | |
 | `q` | Quit | |
+
+The version is shown in the bottom-right corner of the title screen, e.g. `v0.1.0 (abc1234)`: the package version and the short git commit hash of the build (just the version when the hash could not be read at build time).
 
 ## Controls during a game
 
@@ -56,6 +59,18 @@ On small boards (around 5 × 4 and below) the search reaches the end of the game
 ## Language
 
 The interface is in English by default. Switch to Japanese with `l` on the title screen, or start the game with `--lang ja` (this also works for `replay`).
+
+## Terminal images
+
+`--graphics` chooses the terminal image protocol. It also works with `replay` and `graphics`.
+
+| Value | Meaning |
+|---|---|
+| `auto` (default) | Ask the terminal at start-up and use kitty, iTerm2 or Sixel, in that order, when it supports one. No images inside tmux or GNU screen, when standard input or output is not a terminal, or when the terminal does not answer within two seconds |
+| `kitty`, `sixel`, `iterm2` | Use that protocol whatever the terminal answers, also inside tmux or GNU screen. The terminal is still asked for the size of one cell in pixels; no images when standard input or output is not a terminal or when that size is unknown |
+| `off` | Never use images |
+
+In this version the board and every screen are still drawn with text, whatever the protocol: the detection result is kept for the image drawing that comes in later versions. `rs-connect-four graphics` prints the chosen protocol, the size of one cell in pixels and the reason for the choice, plus `TERM`, `TERM_PROGRAM`, tmux, screen and SSH, and shows a test image when images can be used (press any key to return). `replay --print` never asks the terminal. With kitty, images are deleted when the game exits, also on `Ctrl-C` or a crash.
 
 ## Terminal requirements
 
