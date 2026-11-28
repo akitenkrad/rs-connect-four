@@ -38,3 +38,6 @@ mod ui;
 
 #[path = "all/ui_regression.rs"]
 mod ui_regression;
+
+#[path = "all/ui_images.rs"]
+mod ui_images;

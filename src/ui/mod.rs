@@ -1,4 +1,10 @@
 //! 可変盤の四目並べをターミナルへ描画する．
+//!
+//! 端末が画像を出せるときは，盤（[`board_image`]）とタイトルロゴ（[`title_image`]）を画像で描く．
+//! 画像を使わないとき（`--graphics off`・テストの `TestBackend`）は文字で描く．
+
+pub mod board_image;
+pub mod title_image;
 
 use ratatui::{
     Frame,
@@ -8,6 +14,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Clear, Padding, Paragraph, Wrap},
 };
+use term_graphics::image_cache::{ImageRegions, place_image};
 
 use crate::ai::evaluation_label as hint_label;
 use crate::app::{Analysis, App, Hint, Screen};
@@ -121,12 +128,15 @@ pub fn draw(frame: &mut Frame, app: &App) {
         return;
     }
 
-    match app.screen {
+    let image_area = match app.screen {
         Screen::Title => draw_title(frame, app, area),
-        Screen::About => draw_about(frame, app, area),
+        Screen::About => {
+            draw_about(frame, app, area);
+            None
+        }
         Screen::Playing | Screen::GameOver => draw_game(frame, app, area),
-    }
-    draw_particles(frame.buffer_mut(), app, area);
+    };
+    draw_particles(frame.buffer_mut(), app, area, &ImageRegions::from(image_area));
     if app.screen == Screen::GameOver {
         let (_, _, side, _) = game_layout(area);
         let (result, _) = game_over_side_layout(app, side);
@@ -134,7 +144,13 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
 }
 
-fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
+/// 画像を使えるか（画像方式が決まっていて，1 セルの画素数が分かっている）．
+fn graphics_enabled(app: &App) -> bool {
+    app.graphics.mode != crate::graphics::GraphicsMode::Off && app.graphics.cell_pixels.is_some()
+}
+
+/// タイトル画面を描く．ロゴを画像で描いたときはその領域を返す．
+fn draw_title(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
     let [top, logo, subtitle, menu, footer, bottom] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(3),
@@ -150,7 +166,10 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
         Line::styled("  ●  ●  ●  ●  DROP · ALIGN · WIN", fg(YELLOW).add_modifier(Modifier::BOLD)),
         Line::styled("●  ●  ●  ●", fg(ACCENT)),
     ];
-    frame.render_widget(Paragraph::new(logo_lines).alignment(Alignment::Center), logo);
+    let logo_image = draw_title_image(frame, app, logo);
+    if logo_image.is_none() {
+        frame.render_widget(Paragraph::new(logo_lines).alignment(Alignment::Center), logo);
+    }
     frame.render_widget(
         Paragraph::new(vec![
             Line::styled("rs-connect-four", fg(TEXT).add_modifier(Modifier::BOLD)),
@@ -200,6 +219,18 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
         Paragraph::new(Span::styled(build_info::short_version(), fg(DIM))).alignment(Alignment::Right),
         Rect::new(area.x, area.bottom().saturating_sub(1), area.width.saturating_sub(1), 1),
     );
+    logo_image
+}
+
+/// タイトルロゴを画像で置く．画像を使えないときやロゴの領域が足りないときは何もせず `None` を返す（文字のロゴで描く）．
+fn draw_title_image(frame: &mut Frame, app: &App, logo: Rect) -> Option<Rect> {
+    if !graphics_enabled(app) {
+        return None;
+    }
+    let rect = title_image::logo_area(logo)?;
+    let mut cache = app.title_images.borrow_mut();
+    let protocol = cache.protocol(&app.graphics, rect.width, rect.height)?;
+    Some(place_image(frame.buffer_mut(), protocol, rect))
 }
 
 fn draw_about(frame: &mut Frame, app: &App, area: Rect) {
@@ -246,10 +277,11 @@ fn draw_about(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
-fn draw_game(frame: &mut Frame, app: &App, area: Rect) {
+/// 対局画面を描く．盤を画像で描いたときはその領域を返す．
+fn draw_game(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
     let (status, board, side, help) = game_layout(area);
     draw_status(frame, app, status);
-    draw_board(frame, app, board);
+    let board_image = draw_board(frame, app, board);
     if app.screen == Screen::GameOver {
         let (_, log) = game_over_side_layout(app, side);
         draw_move_log(frame, app, log);
@@ -257,6 +289,7 @@ fn draw_game(frame: &mut Frame, app: &App, area: Rect) {
         draw_side(frame, app, side);
     }
     draw_help(frame, app, help);
+    board_image
 }
 
 fn game_layout(area: Rect) -> (Rect, Rect, Rect, Rect) {
@@ -309,7 +342,8 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(Line::from(spans)).block(panel("")), area);
 }
 
-fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
+/// 盤を描く．画像で描いたときは «予告の行＋格子» の領域を返す（列ごとの評価の行と列の名前の行は文字のまま）．
+fn draw_board(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
     let size = app.game.size;
     let content_width = size.cols as u16 * CELL_WIDTH;
     let content_height = size.rows as u16 * CELL_HEIGHT + 3;
@@ -319,6 +353,53 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
     let grid_y = content.y + 2;
 
     draw_column_evaluations(frame.buffer_mut(), app, content.x, evaluation_y);
+    draw_column_names(frame.buffer_mut(), size, content.x, grid_y + size.rows as u16 * CELL_HEIGHT);
+
+    let image = draw_board_image(frame, app, content);
+    if image.is_none() {
+        draw_board_text(frame.buffer_mut(), app, content.x, preview_y, grid_y);
+    }
+    image
+}
+
+/// 盤の画像を置く領域（`content` は評価の行から列の名前の行までの領域）．
+pub fn board_image_area(content: Rect, size: BoardSize) -> Rect {
+    let (columns, rows) = board_image::board_cells(size);
+    Rect::new(content.x, content.y + 1, columns, rows)
+}
+
+/// 盤を画像で置く．画像を使えないときや領域が足りないときは何もせず `None` を返す（文字で描く）．
+fn draw_board_image(frame: &mut Frame, app: &App, content: Rect) -> Option<Rect> {
+    if !graphics_enabled(app) {
+        return None;
+    }
+    let size = app.game.size;
+    let (columns, rows) = board_image::board_cells(size);
+    if content.width < columns || content.height < rows + 2 {
+        return None;
+    }
+    let rect = board_image_area(content, size);
+    let scene = board_image::BoardScene::from_app(app);
+    let mut cache = app.board_images.borrow_mut();
+    let protocol = cache.protocol(&app.graphics, &scene)?;
+    Some(place_image(frame.buffer_mut(), protocol, rect))
+}
+
+fn draw_column_names(buffer: &mut Buffer, size: BoardSize, x: u16, y: u16) {
+    for column in 0..size.cols {
+        let number = if column == 9 { "0".into() } else { (column + 1).to_string() };
+        buffer.set_string(
+            x + column as u16 * CELL_WIDTH + 1,
+            y,
+            format!("{} {number}", column_name(column)),
+            fg(DIM),
+        );
+    }
+}
+
+/// 文字で «予告の行＋格子» を描く．
+fn draw_board_text(buffer: &mut Buffer, app: &App, content_x: u16, preview_y: u16, grid_y: u16) {
+    let size = app.game.size;
 
     let winning = match app.game.outcome() {
         Some(Outcome::Win { cells, .. }) => cells,
@@ -327,7 +408,7 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
     for row in 0..size.rows {
         for column in 0..size.cols {
             let cell = Cell::new(column, row);
-            let x = content.x + column as u16 * CELL_WIDTH;
+            let x = content_x + column as u16 * CELL_WIDTH;
             let y = grid_y + (size.rows - row - 1) as u16 * CELL_HEIGHT;
             let rect = Rect::new(x, y, CELL_WIDTH - 1, CELL_HEIGHT);
             let selected = column == app.cursor && (app.human_can_act() || app.cpu.as_ref().is_some_and(|turn| turn.showing));
@@ -342,10 +423,10 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
             } else {
                 CELL_EDGE
             };
-            draw_cell_background(frame.buffer_mut(), rect, edge);
+            draw_cell_background(buffer, rect, edge);
             let is_falling = app.placement.as_ref().is_some_and(|placement| placement.cell == cell);
             if !is_falling && let Some(disc) = app.game.disc_at(cell) {
-                draw_disc(frame.buffer_mut(), rect.x, rect.y, disc);
+                draw_disc(buffer, rect.x, rect.y, disc);
             }
         }
     }
@@ -357,26 +438,15 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
         let minimum = i32::from(preview_y);
         let maximum = i32::from(grid_y + (size.rows as u16 - 1) * CELL_HEIGHT);
         let y = raw_y.clamp(minimum, maximum) as u16;
-        let x = content.x + placement.cell.col as u16 * CELL_WIDTH;
-        draw_disc(frame.buffer_mut(), x, y, placement.disc);
+        let x = content_x + placement.cell.col as u16 * CELL_WIDTH;
+        draw_disc(buffer, x, y, placement.disc);
     } else if app.screen == Screen::Playing
         && (app.human_can_act() || app.cpu.as_ref().is_some_and(|turn| turn.showing))
         && app.game.landing_row(app.cursor).is_some()
     {
         let disc = app.game.disc_for(app.game.to_move);
-        let x = content.x + app.cursor as u16 * CELL_WIDTH;
-        draw_preview(frame.buffer_mut(), x, preview_y, disc);
-    }
-
-    for column in 0..size.cols {
-        let x = content.x + column as u16 * CELL_WIDTH;
-        let number = if column == 9 { "0".into() } else { (column + 1).to_string() };
-        frame.buffer_mut().set_string(
-            x + 1,
-            grid_y + size.rows as u16 * CELL_HEIGHT,
-            format!("{} {number}", column_name(column)),
-            fg(DIM),
-        );
+        let x = content_x + app.cursor as u16 * CELL_WIDTH;
+        draw_preview(buffer, x, preview_y, disc);
     }
 }
 
@@ -580,7 +650,8 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center).block(panel("")), area);
 }
 
-fn draw_particles(buffer: &mut Buffer, app: &App, area: Rect) {
+/// 紙吹雪や雨粒を描く．画像を置いた領域（`images`）には書かない．
+fn draw_particles(buffer: &mut Buffer, app: &App, area: Rect, images: &ImageRegions) {
     for particle in &app.particles {
         if !(0.0..1.0).contains(&particle.x) || !(0.0..1.0).contains(&particle.y) {
             continue;
@@ -588,7 +659,7 @@ fn draw_particles(buffer: &mut Buffer, app: &App, area: Rect) {
         let x = area.x + (particle.x * f32::from(area.width)) as u16;
         let y = area.y + (particle.y * f32::from(area.height)) as u16;
         if x < area.right() && y < area.bottom() && buffer[(x, y)].symbol() == " " {
-            buffer[(x, y)].set_char(particle.glyph).set_fg(color(particle.color));
+            images.set_char(buffer, ratatui::layout::Position::new(x, y), particle.glyph, fg(particle.color));
         }
     }
 }

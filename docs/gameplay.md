@@ -70,7 +70,12 @@ The interface is in English by default. Switch to Japanese with `l` on the title
 | `kitty`, `sixel`, `iterm2` | Use that protocol whatever the terminal answers, also inside tmux or GNU screen. The terminal is still asked for the size of one cell in pixels; no images when standard input or output is not a terminal or when that size is unknown |
 | `off` | Never use images |
 
-In this version the board and every screen are still drawn with text, whatever the protocol: the detection result is kept for the image drawing that comes in later versions. `rs-connect-four graphics` prints the chosen protocol, the size of one cell in pixels and the reason for the choice, plus `TERM`, `TERM_PROGRAM`, tmux, screen and SSH, and shows a test image when images can be used (press any key to return). `replay --print` never asks the terminal. With kitty, images are deleted when the game exits, also on `Ctrl-C` or a crash.
+When images can be used, the board and the title logo are drawn as images:
+
+- **Board**: the preview row and the grid become one image of a board with round holes. Discs are round with a highlight on top and a shade below. The selected column has a blue edge and hinted columns a green one. A win is shown by a red line through the centres of the four discs and red rims around their holes; the image does not flash. The falling disc is drawn in the image as it drops. The row of column evaluations above the board and the column names below it stay text. Game over and replays use the same image.
+- **Title logo**: “CONNECT FOUR” in a built-in stroke font with a soft glow, between a red and a yellow disc, in the same three rows as the text logo. The logo does not move. When the terminal is too narrow for it, the text logo is used.
+
+With `--graphics off`, or when images cannot be used, everything is drawn with text as before. `rs-connect-four graphics` prints the chosen protocol, the size of one cell in pixels and the reason for the choice, plus `TERM`, `TERM_PROGRAM`, tmux, screen and SSH, and shows a test image when images can be used (press any key to return). `replay --print` never asks the terminal. With kitty, images are deleted when the game exits, also on `Ctrl-C` or a crash.
 
 ## Terminal requirements
 

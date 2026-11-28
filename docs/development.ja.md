@@ -25,7 +25,9 @@ rs-connect-four は Rust edition 2024 で，描画に [ratatui](https://ratatui.
 | `src/record.rs` | `.c4rec` 棋譜の読み書きと，任意の手数の局面の再構成 |
 | `src/i18n.rs` | 画面に出るすべての文言の英語と日本語 |
 | `src/app.rs` | 画面遷移（タイトル・About・対局），入力，通常モードとリプレイモード，バックグラウンド分析，落下アニメーション，セッション戦績，紙吹雪と雨 |
-| `src/ui.rs` | 描画（About 画面とタイトル画面のバージョンを含む）と，盤に応じた必要端末サイズの計算 |
+| `src/ui/mod.rs` | 描画（About 画面とタイトル画面のバージョンを含む）と，盤に応じた必要端末サイズの計算．端末が画像を出せるときは下の画像を使い，出せないときは文字で描く |
+| `src/ui/board_image.rs` | 盤（予告の行と格子）を 1 枚の画像に描く．穴，光沢のある円盤，選択中とヒントの列，勝ちの線，予告の円盤，落ちる円盤．盤の状態・大きさ・列・勝ちのセル・予告・量子化した落下の位置・1 セルの画素数を鍵にキャッシュする |
+| `src/ui/title_image.rs` | タイトルロゴ «CONNECT FOUR» を term-graphics の線画フォントで 1 枚の画像に描く．1 セルの画素数とセル数を鍵にキャッシュする |
 | `src/build_info.rs` | タイトル画面と About 画面に出す版の文字列 `v0.1.0 (abc1234)` |
 | `src/graphics.rs` | [term-graphics](https://github.com/akitenkrad/rs-term-graphics) の画像方式の判定を再エクスポートする．判定理由の文言は `i18n.rs` が持つ |
 
@@ -35,7 +37,9 @@ CPU・ヒント・評価パネルの探索は別スレッドで動きます．�
 
 ```sh
 cargo test                              # unit and integration tests
-cargo test -- --ignored --nocapture     # text dump of the screens and a full game against the CPU
+cargo test -- --ignored --nocapture     # text dump of the screens, a full game against the CPU, image timing and PNG export
+UI_IMAGE_PNG_DIR=/tmp/c4 cargo test --lib -- --ignored --nocapture png   # write the board and logo images as PNG
+cargo test --release -- --ignored --nocapture board_image                 # board image build time (under 2 ms)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
@@ -52,4 +56,5 @@ cargo fmt --check
 | `cli.rs` | `replay --print` の出力とエラー |
 | `about.rs` | About 画面の開閉，両言語で文言が 80 × 24 に収まること，タイトル画面の `a About` とバージョン |
 | `graphics.rs` | 埋め込んだバージョン，画像方式の判定結果をアプリが持つこと，判定理由の文言，端末なしでの `graphics` |
+| `ui_images.rs` | 画像を使うとき，盤とロゴの画像の領域に文字の円盤や紙吹雪を書かないこと，評価の行と列の名前の行は文字のままであること，終局とリプレイも画像で描くこと，鍵が変わったときだけ画像を作り直すこと |
 | `ui_regression.rs` | タイトル・対局中・終局・リプレイの 90 × 26 の文字の画面が，画像対応の前に記録した `tests/all/ui_baseline/` と一致すること（タイトルは `a About` と版の行だけ違ってよい） |
