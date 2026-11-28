@@ -6,6 +6,9 @@ mod about;
 #[path = "all/ai.rs"]
 mod ai;
 
+#[path = "all/analysis.rs"]
+mod analysis;
+
 #[path = "all/app.rs"]
 mod app;
 
@@ -41,3 +44,9 @@ mod ui_regression;
 
 #[path = "all/ui_images.rs"]
 mod ui_images;
+
+#[path = "all/result_images.rs"]
+mod result_images;
+
+#[path = "all/result_screen.rs"]
+mod result_screen;

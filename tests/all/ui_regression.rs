@@ -1,4 +1,6 @@
 //! 画像対応の前に記録した文字の画面（`tests/all/ui_baseline/`）との突き合わせ．
+//! 終局（`game_over`）とリプレイ（`replay`）の基準は，結果の枠を右の列全体に広げ，リプレイの操作の行を
+//! `g/G`・`t タイトル` にしたとき（MYTASK-3698）に作り直した．
 //!
 //! アニメーション・紙吹雪・探索は時刻と乱数に依存するので，局面は手を直接適用して作り，
 //! 列ごとの評価は固定の値を与える．
@@ -71,6 +73,8 @@ fn baseline_screens(lang: Lang) -> [(&'static str, App); 4] {
     game_over.screen = Screen::GameOver;
     game_over.message = Msg::HumanWins.text(lang).into();
     game_over.stats.wins = 1;
+    // 結果の枠の推定の帯（別スレッドを使わずにこの場で求める）．
+    game_over.compute_result_trail_now();
 
     // リプレイ: `→` は落下のアニメーション（実時間）を始めるので，`End` と `←` で途中の局面へ移る．
     let mut replay = App::new_replay(replay_record(), Duration::from_millis(1_500), true, false, lang);
@@ -142,6 +146,22 @@ fn ui_text_dumps_match_pre_graphics_baseline() {
                 } else {
                     assert_eq!(*actual, *expected, "{lang:?} title row {row}");
                 }
+            }
+        }
+    }
+}
+
+/// 終局とリプレイの基準を書き直す（それ以外の基準は書き換えない）．操作の行や結果の枠を変えたときだけ使う．
+#[test]
+#[ignore = "rewrites tests/all/ui_baseline/{en,ja}/{game_over,replay}.txt"]
+fn write_game_over_and_replay_baselines() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/all/ui_baseline");
+    for (lang, dir) in [(Lang::En, "en"), (Lang::Ja, "ja")] {
+        for (name, app) in baseline_screens(lang) {
+            if name == "game_over" || name == "replay" {
+                let path = root.join(dir).join(format!("{name}.txt"));
+                std::fs::write(&path, render_at(&app, BASELINE_WIDTH, BASELINE_HEIGHT)).unwrap();
+                println!("wrote {}", path.display());
             }
         }
     }

@@ -30,13 +30,25 @@ If the file cannot be read or contains an error, rs-connect-four prints the prob
 | `Space` | Play / pause |
 | `→` / `l` | Step forward one move (with animation) |
 | `←` / `h` | Step back one move |
-| `Home` / `g` | Jump to the start |
-| `End` / `G` | Jump to the end |
+| `g` / `Home` | Jump to the start |
+| `G` / `End` | Jump to the end |
 | `+` / `-` | Faster / slower (250 ms per step) |
 | `e` | Toggle the evaluation panel |
+| `t` | Leave the replay for the title screen (also from the result screen) |
 | `q` / `Esc` / `Ctrl-C` | Quit |
 
-The status bar shows whether playback is running, the move number (`k/N`) and the current interval. When the last move ends the game, the result panel announces the winner by name or a draw; a record that stops mid-game ends with "End of record" instead.
+The help row at the bottom lists `g/G` for the start and the end; `Home` and `End` still work.
+
+`t` ends the replay and opens the title screen in normal mode, so `Enter` starts an ordinary game against the CPU. The board size and the first player taken from the record go back to the normal defaults (7 × 6, you first), and nothing of the replay is kept (falling disc, confetti, result band).
+
+The status bar shows whether playback is running, the move number (`k/N`) and the current interval. When playback reaches the end, the right-hand column becomes the result panel: the winner by name or a draw (a record that stops mid-game ends with "End of record" instead), the final position, the number of moves and the board size, and the estimated evaluation band seen from the first player with each side's blunders (see [the result screen](gameplay.md#the-result-screen)). Its keys are:
+
+| Key | Action |
+|---|---|
+| `←` | Back one move (the right-hand column shows the status and move log again) |
+| `g` | Jump to the start |
+| `t` | Title screen |
+| `q` | Quit |
 
 ### Text output
 

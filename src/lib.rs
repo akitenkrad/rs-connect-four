@@ -1,6 +1,7 @@
 //! 可変盤のターミナル四目並べ．
 
 pub mod ai;
+pub mod analysis;
 pub mod app;
 pub mod build_info;
 pub mod game;

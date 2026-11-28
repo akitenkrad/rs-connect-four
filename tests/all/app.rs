@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rs_connect_four::ai::Difficulty;
-use rs_connect_four::app::{Analysis, App, Hint, Mode, Screen};
+use rs_connect_four::app::{Analysis, App, Hint, Mode, ResultTrail, Screen};
 use rs_connect_four::game::{BoardSize, Disc, Side};
 use rs_connect_four::i18n::Lang;
 use rs_connect_four::record::{Record, parse};
@@ -144,4 +144,179 @@ fn hint_and_evaluation_start_background_analysis() {
     press(&mut app, KeyCode::Char('e'));
     assert!(app.show_evaluation);
     assert!(matches!(app.analysis, Analysis::Thinking { .. }));
+}
+
+/// 5×4・CPU 先手の棋譜（通常の起動の既定と違う盤の大きさ・先手）．
+fn small_cpu_first_record() -> Record {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/records/small-board.c4rec");
+    let record = parse(&fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(record.size, BoardSize::new(5, 4).unwrap());
+    assert_eq!(record.first, Side::Cpu);
+    record
+}
+
+/// リプレイが通常の対局モードに戻ってタイトルにいること，リプレイの状態が残っていないこと．
+fn assert_left_replay_for_title(app: &App) {
+    assert!(matches!(app.mode, Mode::Normal));
+    assert!(app.replay().is_none());
+    assert_eq!(app.screen, Screen::Title);
+    assert!(!app.should_quit);
+    assert!(app.placement.is_none(), "no falling disc is carried over");
+    assert!(app.cpu.is_none());
+    assert!(app.particles.is_empty());
+    assert!(app.log.is_empty());
+    assert!(app.game_over_at.is_none());
+    assert_eq!(app.result_trail, ResultTrail::Idle, "the result band is not carried over");
+    assert!(app.result_images.borrow().is_empty(), "the result images are dropped");
+    assert_eq!(app.game.size, BoardSize::default(), "the record's board size is not carried over");
+    assert_eq!(app.first, Side::Human, "the record's first player is not carried over");
+    assert!(app.game.history.is_empty());
+}
+
+/// タイトルの設定キーが効き，Enter で普通の対局（既定の盤・人間が先手）が始まること．
+fn assert_title_starts_normal_game(app: &mut App) {
+    let difficulty = app.difficulty;
+    press(app, KeyCode::Char('d'));
+    assert_ne!(app.difficulty, difficulty, "title keys work after leaving the replay");
+    press(app, KeyCode::Char('d'));
+    press(app, KeyCode::Char('d'));
+    press(app, KeyCode::Enter);
+    assert!(matches!(app.mode, Mode::Normal));
+    assert_eq!(app.screen, Screen::Playing);
+    assert_eq!(app.game.size, BoardSize::default());
+    assert_eq!(app.game.first, Side::Human);
+    assert_eq!(app.game.to_move, Side::Human);
+    assert!(app.game.history.is_empty());
+    assert!(app.human_can_act());
+    assert_eq!(app.trail_perspective(), Side::Human);
+    // 普通の対局として指せる．
+    press(app, KeyCode::Enter);
+    assert_eq!(app.game.history.len(), 1);
+}
+
+#[test]
+fn t_in_the_middle_of_a_replay_returns_to_title_in_normal_mode() {
+    let mut app = App::new_replay(small_cpu_first_record(), Duration::from_millis(1_500), true, false, Lang::Ja);
+    press(&mut app, KeyCode::Right);
+    assert!(app.placement.is_some(), "the drop animation is running");
+    assert_eq!(app.screen, Screen::Playing);
+
+    press(&mut app, KeyCode::Char('t'));
+
+    assert_left_replay_for_title(&app);
+    assert_title_starts_normal_game(&mut app);
+}
+
+#[test]
+fn t_on_the_replay_result_returns_to_title_in_normal_mode() {
+    let mut app = App::new_replay(small_cpu_first_record(), Duration::from_millis(1_500), true, false, Lang::En);
+    press(&mut app, KeyCode::End);
+    assert_eq!(app.screen, Screen::GameOver);
+    assert_eq!(app.result_trail, ResultTrail::Solving, "the result started its estimate");
+
+    press(&mut app, KeyCode::Char('t'));
+    assert_left_replay_for_title(&app);
+    // 抜けた後に古い計算の結果が届いても受け取らない．
+    std::thread::sleep(Duration::from_millis(200));
+    app.on_tick();
+    assert_eq!(app.result_trail, ResultTrail::Idle);
+
+    assert_title_starts_normal_game(&mut app);
+}
+
+#[test]
+fn t_after_the_estimate_arrived_drops_it() {
+    let mut app = App::new_replay(small_cpu_first_record(), Duration::from_millis(1_500), true, false, Lang::En);
+    press(&mut app, KeyCode::End);
+    assert!(app.wait_for_result_trail(Duration::from_secs(30)));
+    press(&mut app, KeyCode::Char('t'));
+    assert_left_replay_for_title(&app);
+}
+
+#[test]
+fn esc_and_q_still_quit_the_replay() {
+    for quit in [KeyCode::Esc, KeyCode::Char('q')] {
+        for end in [false, true] {
+            let mut app = App::new_replay(record(), Duration::from_millis(1_500), true, false, Lang::En);
+            if end {
+                press(&mut app, KeyCode::End);
+            }
+            press(&mut app, quit);
+            assert!(app.should_quit, "{quit:?} end={end}");
+        }
+    }
+}
+
+#[test]
+fn g_and_capital_g_and_home_end_still_move_the_replay() {
+    let record = record();
+    let mut app = App::new_replay(record.clone(), Duration::from_millis(1_500), true, false, Lang::En);
+    press(&mut app, KeyCode::Char('G'));
+    assert_eq!(app.screen, Screen::GameOver);
+    press(&mut app, KeyCode::Char('g'));
+    assert_eq!(app.replay().unwrap().position, 0);
+    press(&mut app, KeyCode::End);
+    assert_eq!(app.replay().unwrap().position, record.moves.len());
+    press(&mut app, KeyCode::Home);
+    assert_eq!(app.replay().unwrap().position, 0);
+}
+
+#[test]
+fn the_estimate_runs_in_the_background_and_stale_results_are_dropped() {
+    let record = record();
+    let mut app = App::new_replay(record.clone(), Duration::from_millis(1_500), true, false, Lang::En);
+    press(&mut app, KeyCode::End);
+    assert_eq!(app.result_trail, ResultTrail::Solving);
+    assert_eq!(app.trail_request_count(), 1);
+
+    // 位置を動かすと捨てる．届いた古い結果も受け取らない．
+    press(&mut app, KeyCode::Left);
+    assert_eq!(app.result_trail, ResultTrail::Idle);
+    // 古い計算（15 手・7×6．debug でも 1 秒かからない）が終わって結果を送るまで待つ．
+    std::thread::sleep(Duration::from_millis(1_000));
+    app.on_tick();
+    assert_eq!(app.result_trail, ResultTrail::Idle, "the stale estimate was dropped");
+
+    // 最後の局面に戻ると求め直し，届いた値は今の対局のもの．
+    press(&mut app, KeyCode::End);
+    assert_eq!(app.result_trail, ResultTrail::Solving);
+    assert!(app.wait_for_result_trail(Duration::from_secs(30)));
+    let ResultTrail::Ready(trail) = &app.result_trail else {
+        unreachable!();
+    };
+    assert_eq!(trail.moves, record.moves);
+    assert_eq!(trail.perspective, Side::Human, "replays are seen from the first player");
+    assert_eq!(trail.points.len(), record.moves.len());
+    // 届いた後は求め直さない（毎フレームは計算しない）．
+    let requests = app.trail_request_count();
+    for _ in 0..5 {
+        app.on_tick();
+    }
+    assert_eq!(app.trail_request_count(), requests);
+
+    // 新しい対局を始めても古い結果は届かない（通常の対局は人間の側から見る）．
+    let mut normal = App::new();
+    normal.start();
+    for column in [0, 1, 0, 1, 0, 1, 0] {
+        normal.game.play(column).unwrap();
+    }
+    normal.screen = Screen::GameOver;
+    normal.on_tick();
+    assert_eq!(normal.result_trail, ResultTrail::Solving);
+    press(&mut normal, KeyCode::Enter);
+    assert_eq!(normal.screen, Screen::Playing);
+    std::thread::sleep(Duration::from_millis(200));
+    normal.on_tick();
+    assert_eq!(normal.result_trail, ResultTrail::Idle);
+}
+
+#[test]
+fn hint_requests_are_counted_per_game() {
+    let mut app = App::new();
+    app.start();
+    press(&mut app, KeyCode::Char('h'));
+    press(&mut app, KeyCode::Char('h'));
+    assert_eq!(app.hints_used, 2);
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.hints_used, 0);
 }

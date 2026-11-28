@@ -3,23 +3,23 @@
 ╰────────────────────────────────────────────────────────────────────────────────────────╯
                                                               ╔══════════════════════════╗
                                                               ║         You win!         ║
-          You win!                                            ║          Moves 7         ║
-                                                              ║ Enter  New game  t  Title║
+          You win!                                            ║                          ║
+                                                              ║ Moves 7                  ║
+                                                              ║ Board 7×6                ║
+                                                              ║ Difficulty Normal        ║
+                                                              ║ Session score            ║
+                                                              ║ W1 L0 D0                 ║
+                                                              ║                          ║
+                                                              ║■■■■■▲■                   ║
+                                                              ║                          ║
+                                                              ║ estimate: ■ ahead ■ even ║
+                                                              ║    ■ behind ▲ blunder    ║
+                                                              ║  Blunders  You 0  CPU 1  ║
+                                                              ║                          ║
+                                                              ║      Enter  New game     ║
+           a 1   b 2   c 3   d 4   e 5   f 6   g 7            ║          t  Title        ║
+                                                              ║                          ║
                                                               ╚══════════════════════════╝
-                                                              ╭ Move log ────────────────╮
-                                                              │  1. You Red a            │
-                                                              │  2. CPU Yellow b         │
-                                                              │  3. You Red a            │
-                                                              │  4. CPU Yellow b         │
-                                                              │  5. You Red a            │
-                                                              │  6. CPU Yellow b         │
-                                                              │  7. You Red a            │
-                                                              │                          │
-                                                              │                          │
-                                                              │                          │
-           a 1   b 2   c 3   d 4   e 5   f 6   g 7            │                          │
-                                                              │                          │
-                                                              ╰──────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────────────────────╮
 │                       Enter  New game  s  Save  t  Title  q  Exit                      │
 │                                                                                        │

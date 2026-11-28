@@ -397,7 +397,7 @@ fn result_panel_stays_beside_board_and_preserves_winning_cells() {
 }
 
 #[test]
-fn game_over_keeps_move_log_and_last_move_in_normal_and_replay() {
+fn game_over_hides_move_log_in_normal_and_replay_and_step_back_restores_it() {
     let size = BoardSize::default();
     for lang in [Lang::En, Lang::Ja] {
         let mut normal = App::with_size(size).with_lang(lang);
@@ -425,12 +425,17 @@ fn game_over_keeps_move_log_and_last_move_in_normal_and_replay() {
         );
         replay.on_key(KeyEvent::from(KeyCode::End));
 
+        // 終局中は右の列全体が結果の枠になり，手の記録は出さない．
         for app in [&normal, &replay] {
             let screen = render(app);
-            assert!(screen.contains(Msg::MoveLog.text(lang)), "move log panel missing:\n{screen}");
-            let last_move = screen.lines().find(|line| line.contains("7.")).expect("last move row");
-            assert!(last_move.contains("d"), "last move column missing from {last_move:?}\n{screen}");
+            assert!(!screen.contains(Msg::MoveLog.text(lang)), "move log shown at game over:\n{screen}");
         }
+        // リプレイで最後の局面から戻ると元の右の列（手の記録）に戻る．
+        replay.on_key(KeyEvent::from(KeyCode::Left));
+        let screen = render(&replay);
+        assert!(screen.contains(Msg::MoveLog.text(lang)), "move log panel missing:\n{screen}");
+        let last_move = screen.lines().find(|line| line.contains("6.")).expect("last move row");
+        assert!(last_move.contains("c"), "last move column missing from {last_move:?}\n{screen}");
     }
 }
 
@@ -458,7 +463,9 @@ fn result_text_is_complete_at_minimum_size_in_both_languages() {
         for expected in [
             lang.winner("Alice"),
             lang.moves_count(7),
-            Msg::Back.text(lang).to_string(),
+            Msg::BackOne.text(lang).to_string(),
+            Msg::Beginning.text(lang).to_string(),
+            Msg::Title.text(lang).to_string(),
             Msg::End.text(lang).to_string(),
         ] {
             assert!(replay_screen.contains(&expected), "missing {expected:?}\n{replay_screen}");

@@ -130,6 +130,32 @@ impl Lang {
         }
     }
 
+    /// 結果のカードのセッション戦績（短い形）．
+    pub fn compact_stats(self, wins: u32, losses: u32, draws: u32) -> String {
+        match self {
+            Self::En => format!("W{wins} L{losses} D{draws}"),
+            Self::Ja => format!("{wins}勝 {losses}敗 {draws}分"),
+        }
+    }
+
+    /// 結果のカードのヒントを使った回数．
+    pub fn hints_used(self, count: u32) -> String {
+        match self {
+            Self::En => format!("{} {count}", Msg::HintsUsed.text(self)),
+            Self::Ja => format!("{} {count} 回", Msg::HintsUsed.text(self)),
+        }
+    }
+
+    /// 結果のカードの盤の大きさ．
+    pub fn board_card(self, cols: usize, rows: usize) -> String {
+        format!("{} {cols}×{rows}", Msg::Board.text(self))
+    }
+
+    /// 結果のカードの難しさ．
+    pub fn difficulty_card(self, label: &str) -> String {
+        format!("{} {label}", Msg::Difficulty.text(self))
+    }
+
     pub fn winner_line(self, name: &str) -> String {
         match self {
             Self::En => format!("Winner: {name}"),
@@ -231,10 +257,20 @@ pub enum Msg {
     No,
     GraphicsDemoHint,
     GraphicsUnavailable,
+    BackOne,
+    Beginning,
+    Analyzing,
+    Estimate,
+    Ahead,
+    Even,
+    Behind,
+    Blunder,
+    Blunders,
+    HintsUsed,
 }
 
 impl Msg {
-    pub const ALL: [Self; 91] = [
+    pub const ALL: [Self; 101] = [
         Self::TitleSubtitle,
         Self::StartGame,
         Self::Difficulty,
@@ -326,6 +362,16 @@ impl Msg {
         Self::No,
         Self::GraphicsDemoHint,
         Self::GraphicsUnavailable,
+        Self::BackOne,
+        Self::Beginning,
+        Self::Analyzing,
+        Self::Estimate,
+        Self::Ahead,
+        Self::Even,
+        Self::Behind,
+        Self::Blunder,
+        Self::Blunders,
+        Self::HintsUsed,
     ];
 
     pub fn text(self, lang: Lang) -> &'static str {
@@ -512,6 +558,26 @@ impl Msg {
             (Self::GraphicsDemoHint, Lang::Ja) => "何かキーを押すと戻ります",
             (Self::GraphicsUnavailable, Lang::En) => "Images are not shown",
             (Self::GraphicsUnavailable, Lang::Ja) => "画像は表示しません",
+            (Self::BackOne, Lang::En) => "Back one",
+            (Self::BackOne, Lang::Ja) => "1 手戻る",
+            (Self::Beginning, Lang::En) => "Start",
+            (Self::Beginning, Lang::Ja) => "先頭へ",
+            (Self::Analyzing, Lang::En) => "Analyzing…",
+            (Self::Analyzing, Lang::Ja) => "解析中…",
+            (Self::Estimate, Lang::En) => "estimate:",
+            (Self::Estimate, Lang::Ja) => "推定:",
+            (Self::Ahead, Lang::En) => "ahead",
+            (Self::Ahead, Lang::Ja) => "優勢",
+            (Self::Even, Lang::En) => "even",
+            (Self::Even, Lang::Ja) => "互角",
+            (Self::Behind, Lang::En) => "behind",
+            (Self::Behind, Lang::Ja) => "劣勢",
+            (Self::Blunder, Lang::En) => "blunder",
+            (Self::Blunder, Lang::Ja) => "悪手",
+            (Self::Blunders, Lang::En) => "Blunders",
+            (Self::Blunders, Lang::Ja) => "悪手の数",
+            (Self::HintsUsed, Lang::En) => "Hints",
+            (Self::HintsUsed, Lang::Ja) => "ヒント",
         }
     }
 }

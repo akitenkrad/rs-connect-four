@@ -4,6 +4,7 @@
 //! 画像を使わないとき（`--graphics off`・テストの `TestBackend`）は文字で描く．
 
 pub mod board_image;
+pub mod result_image;
 pub mod title_image;
 
 use ratatui::{
@@ -17,22 +18,23 @@ use ratatui::{
 use term_graphics::image_cache::{ImageRegions, place_image};
 
 use crate::ai::evaluation_label as hint_label;
-use crate::app::{Analysis, App, Hint, Screen};
+use crate::analysis::{BlunderCounts, TrailPoint, blunder_counts};
+use crate::app::{Analysis, App, Hint, ResultTrail, Screen};
 use crate::build_info;
 use crate::game::{BoardSize, Cell, DEFAULT_COLS, DEFAULT_ROWS, Disc, Evaluation, Outcome, Side, column_name};
-use crate::i18n::Msg;
+use crate::i18n::{Lang, Msg};
 
-type Rgb = (u8, u8, u8);
+pub type Rgb = (u8, u8, u8);
 
-const BG: Rgb = (16, 16, 26);
+pub const BG: Rgb = (16, 16, 26);
 const CELL_BG: Rgb = (35, 35, 57);
 const CELL_EDGE: Rgb = (65, 65, 92);
 const DIM: Rgb = (110, 110, 140);
 const TEXT: Rgb = (222, 222, 236);
 const ACCENT: Rgb = (120, 200, 255);
-const RED: Rgb = (165, 150, 255);
-const YELLOW: Rgb = (64, 194, 156);
-const DANGER: Rgb = (255, 88, 110);
+pub const RED: Rgb = (165, 150, 255);
+pub const YELLOW: Rgb = (64, 194, 156);
+pub const DANGER: Rgb = (255, 88, 110);
 const PURPLE: Rgb = (165, 150, 255);
 
 const CELL_WIDTH: u16 = 6;
@@ -81,7 +83,7 @@ fn shade(rgb: Rgb, delta: i16) -> Rgb {
     (shift(rgb.0), shift(rgb.1), shift(rgb.2))
 }
 
-fn disc_color(disc: Disc) -> Rgb {
+pub fn disc_color(disc: Disc) -> Rgb {
     match disc {
         Disc::Red => RED,
         Disc::Yellow => YELLOW,
@@ -138,9 +140,8 @@ pub fn draw(frame: &mut Frame, app: &App) {
     };
     draw_particles(frame.buffer_mut(), app, area, &ImageRegions::from(image_area));
     if app.screen == Screen::GameOver {
-        let (_, _, side, _) = game_layout(area);
-        let (result, _) = game_over_side_layout(app, side);
-        draw_result(frame, app, result);
+        // 結果の枠は右の列全体に置き，盤（画像）とは重ならない．
+        draw_result(frame, app, result_area(area));
     }
 }
 
@@ -282,10 +283,8 @@ fn draw_game(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
     let (status, board, side, help) = game_layout(area);
     draw_status(frame, app, status);
     let board_image = draw_board(frame, app, board);
-    if app.screen == Screen::GameOver {
-        let (_, log) = game_over_side_layout(app, side);
-        draw_move_log(frame, app, log);
-    } else {
+    // 終局中は右の列全体を結果の枠に使うので，情報・戦績・手の記録は出さない．
+    if app.screen != Screen::GameOver {
         draw_side(frame, app, side);
     }
     draw_help(frame, app, help);
@@ -298,10 +297,10 @@ fn game_layout(area: Rect) -> (Rect, Rect, Rect, Rect) {
     (status, board, side, help)
 }
 
-fn game_over_side_layout(app: &App, area: Rect) -> (Rect, Rect) {
-    let result_height = 4 + result_key_lines(app, area.width.saturating_sub(2)).len() as u16;
-    let [result, log] = Layout::vertical([Constraint::Length(result_height), Constraint::Fill(1)]).areas(area);
-    (result, log)
+/// 終局の結果の枠の領域（右の列全体）．
+pub fn result_area(area: Rect) -> Rect {
+    let (_, _, side, _) = game_layout(area);
+    side
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
@@ -603,9 +602,10 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
             vec![
                 ("Space", Msg::PlayPause.text(app.lang)),
                 ("←→", Msg::PreviousNext.text(app.lang)),
-                ("Home/End", Msg::BeginningEnd.text(app.lang)),
+                ("g/G", Msg::BeginningEnd.text(app.lang)),
                 ("+/-", Msg::Speed.text(app.lang)),
                 ("e", Msg::Evaluation.text(app.lang)),
+                ("t", Msg::Title.text(app.lang)),
                 ("q", Msg::End.text(app.lang)),
             ],
             3,
@@ -664,30 +664,232 @@ fn draw_particles(buffer: &mut Buffer, app: &App, area: Rect, images: &ImageRegi
     }
 }
 
-fn result_key_lines(app: &App, available_width: u16) -> Vec<Line<'static>> {
-    let ((first_key, first_label), (second_key, second_label)) = if app.replay().is_some() {
-        (("←", Msg::Back.text(app.lang)), ("q", Msg::End.text(app.lang)))
-    } else {
-        (("Enter", Msg::NewGame.text(app.lang)), ("t", Msg::Title.text(app.lang)))
+/// 結果の枠の中の配置（[`result_layout`] を参照）．
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResultLayout {
+    pub headline: Rect,
+    /// 最終局面の縮図（画像のときだけ使う）．
+    pub mini: Rect,
+    /// 手数・盤・難しさ・戦績・ヒントのカード（画像のとき．縮図の右）．
+    pub card: Rect,
+    /// 同じカード（画像を使わないとき．縮図が無いので左に寄せる）．
+    pub text_card: Rect,
+    pub band: Rect,
+    pub legend: Rect,
+    pub blunders: Rect,
+    pub keys: Rect,
+}
+
+/// 結果の枠（`rect`）の中の配置．上から見出し，縮図とカード（`middle` 行），帯（2 行），凡例（`legend_rows` 行），
+/// 悪手の数，キー（`key_rows` 行）．余った行は «見出しの下»・«帯の上»・«キーの上» の順に 1 行ずつ空ける．
+/// 高さが足りないときは縮図とカードの行を減らす（90×26 の右の列は 19 行，枠の内側は 17 行で全部収まる）．
+pub fn result_layout(rect: Rect, middle: u16, legend_rows: u16, key_rows: u16) -> ResultLayout {
+    let inner = Rect::new(rect.x + 1, rect.y + 1, rect.width.saturating_sub(2), rect.height.saturating_sub(2));
+    let fixed = 1 + result_image::BAND_ROWS + legend_rows + 1 + key_rows;
+    let available = inner.height.saturating_sub(fixed);
+    let middle = middle.min(available);
+    let spare = available - middle;
+    let mut y = inner.y;
+    let mut take = |height: u16, gap: bool| {
+        if gap {
+            y += 1;
+        }
+        let top = y.min(inner.bottom());
+        let rect = Rect::new(inner.x, top, inner.width, height.min(inner.bottom().saturating_sub(top)));
+        y += height;
+        rect
     };
-    let combined = Line::from(vec![
-        key(first_key),
-        Span::styled(format!(" {first_label} "), fg(DIM)),
-        key(second_key),
-        Span::styled(format!(" {second_label}"), fg(DIM)),
-    ]);
-    if combined.width() <= usize::from(available_width) {
-        vec![combined]
-    } else {
-        vec![
-            Line::from(vec![key(first_key), Span::styled(format!(" {first_label}"), fg(DIM))]),
-            Line::from(vec![key(second_key), Span::styled(format!(" {second_label}"), fg(DIM))]),
-        ]
+    let headline = take(1, false);
+    let middle_row = take(middle, spare >= 1);
+    let band = take(result_image::BAND_ROWS, spare >= 2);
+    let legend = take(legend_rows, false);
+    let blunders = take(1, false);
+    let keys = take(key_rows, spare >= 3);
+    let mini = Rect::new(
+        middle_row.x,
+        middle_row.y,
+        result_image::MINI_COLUMNS.min(middle_row.width),
+        middle_row.height.min(result_image::MINI_ROWS),
+    );
+    let card_x = mini.right() + 1;
+    let card = Rect::new(card_x, middle_row.y, inner.right().saturating_sub(card_x), middle_row.height);
+    let text_card = Rect::new(inner.x + 1, middle_row.y, inner.width.saturating_sub(1), middle_row.height);
+    ResultLayout {
+        headline,
+        mini,
+        card,
+        text_card,
+        band,
+        legend,
+        blunders,
+        keys,
     }
 }
 
-fn draw_result(frame: &mut Frame, app: &App, area: Rect) {
-    let rect = area;
+/// 結果の枠のキー．リプレイでは `← 1 手戻る`・`g 先頭へ`・`t タイトル`・`q 終了`．
+fn result_keys(app: &App) -> Vec<(&'static str, &'static str)> {
+    if app.replay().is_some() {
+        vec![
+            ("←", Msg::BackOne.text(app.lang)),
+            ("g", Msg::Beginning.text(app.lang)),
+            ("t", Msg::Title.text(app.lang)),
+            ("q", Msg::End.text(app.lang)),
+        ]
+    } else {
+        vec![("Enter", Msg::NewGame.text(app.lang)), ("t", Msg::Title.text(app.lang))]
+    }
+}
+
+/// キーの説明を `width` に収まるように行に分ける（1 行に入りきらないときは折り返し，文言を切らない）．
+fn key_lines(items: &[(&str, &str)], width: u16) -> Vec<Line<'static>> {
+    wrap_items(
+        items
+            .iter()
+            .map(|&(button, description)| vec![key(button), Span::styled(format!(" {description}"), fg(DIM))])
+            .collect(),
+        width,
+        3,
+    )
+}
+
+/// 部品（スパンの並び）を，間に `gap` 個の空白を挟んで `width` に収まるように行へ詰める．
+fn wrap_items(items: Vec<Vec<Span<'static>>>, width: u16, gap: usize) -> Vec<Line<'static>> {
+    let width = usize::from(width);
+    let mut lines: Vec<Vec<Span<'static>>> = Vec::new();
+    let mut current: Vec<Span<'static>> = Vec::new();
+    let mut used = 0;
+    for item in items {
+        let item_width: usize = item.iter().map(Span::width).sum();
+        if !current.is_empty() && used + gap + item_width > width {
+            lines.push(std::mem::take(&mut current));
+            used = 0;
+        }
+        if !current.is_empty() {
+            current.push(Span::raw(" ".repeat(gap)));
+            used += gap;
+        }
+        current.extend(item);
+        used += item_width;
+    }
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    lines.into_iter().map(Line::from).collect()
+}
+
+/// 結果のカード: 手数，盤の大きさ，（通常の対局だけ）難しさ・セッション戦績・ヒントを使った回数（使ったときだけ）．
+fn result_card(app: &App) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        Line::styled(app.lang.moves_count(app.game.history.len()), fg(TEXT).add_modifier(Modifier::BOLD)),
+        Line::styled(app.lang.board_card(app.game.size.cols, app.game.size.rows), fg(TEXT)),
+    ];
+    if app.replay().is_none() {
+        lines.push(Line::styled(app.lang.difficulty_card(app.difficulty.label(app.lang)), fg(TEXT)));
+        lines.push(Line::styled(Msg::SessionScore.text(app.lang), fg(DIM)));
+        lines.push(Line::styled(
+            app.lang.compact_stats(app.stats.wins, app.stats.losses, app.stats.draws),
+            fg(TEXT),
+        ));
+        if app.hints_used > 0 {
+            lines.push(Line::styled(app.lang.hints_used(app.hints_used), fg(TEXT)));
+        }
+    }
+    lines
+}
+
+/// 帯の凡例（«推定» と明記する）: 優勢＝表示する側の色，互角＝中立，劣勢＝相手の色，悪手＝三角．
+/// 1 行に入りきらないときは部品の切れ目で折り返す（文言を切らない）．
+pub fn trail_legend(lang: Lang, perspective_disc: Disc, width: u16) -> Vec<Line<'static>> {
+    let swatch =
+        |glyph: &'static str, rgb: Rgb, label: Msg| vec![Span::styled(glyph, fg(rgb)), Span::styled(format!(" {}", label.text(lang)), fg(DIM))];
+    let mut first = vec![Span::styled(format!("{} ", Msg::Estimate.text(lang)), fg(DIM))];
+    first.extend(swatch("■", disc_color(perspective_disc), Msg::Ahead));
+    wrap_items(
+        vec![
+            first,
+            swatch("■", result_image::NEUTRAL, Msg::Even),
+            swatch("■", disc_color(perspective_disc.other()), Msg::Behind),
+            swatch("▲", TEXT, Msg::Blunder),
+        ],
+        width,
+        1,
+    )
+}
+
+/// 結果の枠に要る凡例の行数．
+fn legend_rows(app: &App, width: u16) -> u16 {
+    trail_legend(app.lang, Disc::Red, width).len() as u16
+}
+
+/// 表示の幅が `max` を超える名前を «…» で切り詰める．
+fn fit_name(name: &str, max: usize) -> String {
+    if Span::raw(name).width() <= max {
+        return name.to_string();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for ch in name.chars() {
+        let width = Span::raw(ch.to_string()).width();
+        if used + width + 1 > max {
+            break;
+        }
+        out.push(ch);
+        used += width;
+    }
+    out.push('…');
+    out
+}
+
+/// 2 つの名前を，`fixed` の幅の文言と合わせて `width` に収まる長さにする．
+fn fit_names(names: [&str; 2], fixed: usize, width: u16) -> [String; 2] {
+    let available = usize::from(width).saturating_sub(fixed);
+    let widths = names.map(|name| Span::raw(name).width());
+    let limits = if widths[0] + widths[1] <= available {
+        widths
+    } else if widths[0].min(widths[1]) <= available / 2 {
+        if widths[0] <= widths[1] {
+            [widths[0], available - widths[0]]
+        } else {
+            [available - widths[1], widths[1]]
+        }
+    } else {
+        [available / 2, available / 2]
+    };
+    [fit_name(names[0], limits[0].max(2)), fit_name(names[1], limits[1].max(2))]
+}
+
+/// 悪手の数の行（表示する側が先）．
+fn blunder_line(lang: Lang, names: [&str; 2], discs: [Disc; 2], counts: [usize; 2], width: u16) -> Line<'static> {
+    let label = Msg::Blunders.text(lang);
+    let fixed = Line::raw(format!("{label}   {}   {}", counts[0], counts[1])).width();
+    let [first, second] = fit_names(names, fixed, width);
+    Line::from(vec![
+        Span::styled(format!("{label}  "), fg(DIM)),
+        Span::styled(format!("{first} {}", counts[0]), fg(disc_color(discs[0])).add_modifier(Modifier::BOLD)),
+        Span::raw("  "),
+        Span::styled(format!("{second} {}", counts[1]), fg(disc_color(discs[1])).add_modifier(Modifier::BOLD)),
+    ])
+}
+
+/// 画像を使わないときの帯: 1 手 1 字の色付き «■»（悪手は «▲»）．折り返さず，入りきらない分は前を省いて «…» を付ける．
+pub fn text_band(points: &[TrailPoint], segments: &[result_image::BandSegment], width: u16) -> Line<'static> {
+    let width = usize::from(width);
+    let (ellipsis, start) = if points.len() > width {
+        (true, points.len() - width.saturating_sub(1))
+    } else {
+        (false, 0)
+    };
+    let mut spans = Vec::with_capacity(points.len() - start + 1);
+    if ellipsis {
+        spans.push(Span::styled("…", fg(DIM)));
+    }
+    for (point, segment) in points[start..].iter().zip(&segments[start..]) {
+        spans.push(Span::styled(if point.blunder { "▲" } else { "■" }, fg(segment.color)));
+    }
+    Line::from(spans)
+}
+
+fn draw_result(frame: &mut Frame, app: &App, rect: Rect) {
     let (headline, result_color) = match app.game.outcome() {
         Some(Outcome::Win { side, .. }) => {
             let disc = app.game.disc_for(side);
@@ -701,19 +903,97 @@ fn draw_result(frame: &mut Frame, app: &App, area: Rect) {
     } else {
         shade(result_color, -70)
     };
-    let mut lines = vec![
-        Line::styled(headline, fg(result_color).add_modifier(Modifier::BOLD)),
-        Line::styled(app.lang.moves_count(app.game.history.len()), fg(TEXT)),
-    ];
-    lines.extend(result_key_lines(app, area.width.saturating_sub(2)));
     frame.render_widget(Clear, rect);
     frame.render_widget(
-        Paragraph::new(lines).alignment(Alignment::Center).block(
-            Block::bordered()
-                .border_type(BorderType::Double)
-                .border_style(fg(pulse))
-                .style(Style::new().bg(color(BG))),
-        ),
+        Block::bordered()
+            .border_type(BorderType::Double)
+            .border_style(fg(pulse))
+            .style(Style::new().bg(color(BG))),
         rect,
     );
+
+    let inner_width = rect.width.saturating_sub(2);
+    let card = result_card(app);
+    let keys = key_lines(&result_keys(app), inner_width);
+    let images = graphics_enabled(app);
+    let middle = (card.len() as u16).max(if images { result_image::MINI_ROWS } else { 0 });
+    let layout = result_layout(rect, middle, legend_rows(app, inner_width), keys.len() as u16);
+
+    frame.render_widget(
+        Paragraph::new(Line::styled(headline, fg(result_color).add_modifier(Modifier::BOLD))).alignment(Alignment::Center),
+        layout.headline,
+    );
+    let mini = images && draw_result_mini(frame, app, layout.mini);
+    frame.render_widget(Paragraph::new(card), if mini { layout.card } else { layout.text_card });
+
+    let perspective = app.trail_perspective();
+    let perspective_disc = app.game.disc_for(perspective);
+    frame.render_widget(
+        Paragraph::new(trail_legend(app.lang, perspective_disc, layout.legend.width)).alignment(Alignment::Center),
+        layout.legend,
+    );
+    match &app.result_trail {
+        ResultTrail::Ready(trail) => {
+            let disc_for = |side: Side| if side == trail.first { Disc::Red } else { Disc::Yellow };
+            let segments = result_image::band_segments(&trail.points, trail.perspective, disc_for);
+            if !draw_result_band(frame, app, layout.band, &segments) {
+                frame.render_widget(Paragraph::new(text_band(&trail.points, &segments, layout.band.width)), layout.band);
+            }
+            let other = trail.perspective.other();
+            let counts: BlunderCounts = blunder_counts(&trail.points);
+            frame.render_widget(
+                Paragraph::new(blunder_line(
+                    app.lang,
+                    [app.side_name(trail.perspective), app.side_name(other)],
+                    [disc_for(trail.perspective), disc_for(other)],
+                    [counts.of(trail.perspective), counts.of(other)],
+                    layout.blunders.width,
+                ))
+                .alignment(Alignment::Center),
+                layout.blunders,
+            );
+        }
+        ResultTrail::Solving | ResultTrail::Idle => {
+            frame.render_widget(
+                Paragraph::new(Span::styled(Msg::Analyzing.text(app.lang), fg(ACCENT))).alignment(Alignment::Center),
+                Rect::new(layout.band.x, layout.band.y, layout.band.width, layout.band.height.min(1)),
+            );
+        }
+    }
+    frame.render_widget(Paragraph::new(keys).alignment(Alignment::Center), layout.keys);
+}
+
+/// 最終局面の縮図を画像で置く．画像を使えないときは何もせず `false` を返す（縮図は出さない）．
+fn draw_result_mini(frame: &mut Frame, app: &App, rect: Rect) -> bool {
+    if !graphics_enabled(app) || rect.width < result_image::MINI_COLUMNS || rect.height < 2 {
+        return false;
+    }
+    let scene = result_image::MiniScene::final_position(&app.game);
+    let mut cache = app.result_images.borrow_mut();
+    let Some(protocol) = cache.mini_protocol(&app.graphics, &scene, rect.width, rect.height) else {
+        return false;
+    };
+    place_image(frame.buffer_mut(), protocol, rect);
+    true
+}
+
+/// 評価の推移の帯を画像で置く．画像を使えないときは何もせず `false` を返す（文字の帯で描く）．
+fn draw_result_band(frame: &mut Frame, app: &App, rect: Rect, segments: &[result_image::BandSegment]) -> bool {
+    let Some(cell_pixels) = app.graphics.cell_pixels else {
+        return false;
+    };
+    if !graphics_enabled(app) || rect.width < 2 || rect.height < result_image::BAND_ROWS || segments.is_empty() {
+        return false;
+    }
+    let window = result_image::band_window(segments.len(), rect.width, cell_pixels);
+    let image_rect = Rect::new(rect.right() - window.columns, rect.y, window.columns, result_image::BAND_ROWS);
+    let mut cache = app.result_images.borrow_mut();
+    let Some(protocol) = cache.band_protocol(&app.graphics, &segments[window.start..], image_rect.width, image_rect.height) else {
+        return false;
+    };
+    place_image(frame.buffer_mut(), protocol, image_rect);
+    if window.ellipsis {
+        frame.render_widget(Paragraph::new(Span::styled("…", fg(DIM))), Rect::new(rect.x, rect.bottom() - 1, 1, 1));
+    }
+    true
 }

@@ -46,6 +46,25 @@ The version is shown in the bottom-right corner of the title screen, e.g. `v0.1.
 
 Discs fall into place, taking longer the further they drop. The CPU searches in a background thread, so the screen keeps animating while it thinks, and it briefly highlights its chosen column before dropping. When someone wins, the four connected discs flash; winning showers the screen with confetti and losing makes it rain. The side panel keeps a win / loss / draw tally for the session.
 
+## The result screen
+
+When the game ends, the whole right-hand column becomes the result panel (the status, the session tally and the move log are hidden until you start again). From top to bottom:
+
+- **Headline** — who won, or a draw, in the winner's colour; the frame flashes.
+- **Final position** (only when the terminal shows images) — a small picture of the final board, with a red line through the winning four.
+- **Card** — the number of moves and the board size, then (normal games only) the difficulty, the session tally and, if you asked for any, the number of hints.
+- **Evaluation band** — one segment per move, coloured by how the game stood *after* that move, seen from you (in a replay, from the first player): your colour = ahead, grey = even, the opponent's colour = behind. A triangle above a segment, in the colour of the player who moved, marks a blunder. Without images the band is a row of coloured `■` (`▲` for a blunder); when it does not fit, the oldest moves are dropped and the row starts with `…`. The longest games (90 moves) fit as an image.
+- **Legend** — `estimate: ■ ahead ■ even ■ behind ▲ blunder`, and the number of blunders for each side.
+- **Keys** — `Enter` new game and `t` title (in a replay: `←` back one, `g` start, `t` title, `q` exit).
+
+The band is an **estimate**, not a proven result. Each position after a move is searched with the CPU's own search at a **fixed depth of 4 moves** with no time limit, so the same game always gives the same band:
+
+- A win or loss that the search proves within that depth is used as it is; a finished position uses the real result (a draw is even).
+- Otherwise the heuristic score decides: ±100 or more is ahead / behind, anything in between is even.
+- A move is a blunder when it lowers the mover's own evaluation by 100 or more, lets a proven win slip to even or worse, or walks into a proven loss. A move made in a position that was already a proven loss is never a blunder.
+
+The depth is even on purpose: with an odd depth the side to move always gets the last move of the search, so the band would flip colour on every move. The estimate runs on a background thread (up to about 0.15 s on the largest board); the band shows “Analyzing…” until it is ready.
+
 ## The evaluation panel
 
 Press `e` to show a value above every column, from the point of view of the player to move:
@@ -72,6 +91,7 @@ The interface is in English by default. Switch to Japanese with `l` on the title
 
 When images can be used, the board and the title logo are drawn as images:
 
+- **Result screen**: the final position and the evaluation band are images (see [the result screen](#the-result-screen)); everything else in the result panel stays text.
 - **Board**: the preview row and the grid become one image of a board with round holes. Discs are round with a highlight on top and a shade below. The selected column has a blue edge and hinted columns a green one. A win is shown by a red line through the centres of the four discs and red rims around their holes; the image does not flash. The falling disc is drawn in the image as it drops. The row of column evaluations above the board and the column names below it stay text. Game over and replays use the same image.
 - **Title logo**: “CONNECT FOUR” in a built-in stroke font with a soft glow, between a red and a yellow disc, in the same three rows as the text logo. The logo does not move. When the terminal is too narrow for it, the text logo is used.
 
